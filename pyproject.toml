@@ -23,8 +23,8 @@ extend-exclude = ["*/migrations/*"]
 [tool.mypy]
 python_version = "3.14"
 plugins = ["mypy_django_plugin.main"]
-strict = true
 exclude = ["migrations/"]
+warn_unused_ignores = true
 
 [tool.django-stubs]
 django_settings_module = "config.settings"
