@@ -22,6 +22,12 @@
     <button class="knopf haupt" type="submit" {% if not kann_uebernehmen %}disabled{% endif %}>Übernehmen</button>
   </form>
   {% if imp.zeilen_fehler or imp.zeilen_warnung %}<a class="knopf" href="{% url 'imports:fehlerliste' imp.pk %}">Fehlerliste (Excel)</a>{% endif %}
+  {% if imp.status == 'uebernommen' %}
+  <form method="post" action="{% url 'imports:zuruecknehmen' imp.pk %}" style="display:flex;gap:8px;flex-wrap:wrap">{% csrf_token %}
+    <input type="text" name="grund" placeholder="Grund (optional)" aria-label="Grund der Rücknahme" style="width:240px">
+    <button class="knopf" type="submit">Import zurücknehmen</button>
+  </form>
+  {% endif %}
   <a class="knopf" href="{% url 'imports:hochladen' %}">Andere Datei</a>
   <a class="knopf" href="{% url 'imports:protokoll' %}">Protokoll</a>
 </div>

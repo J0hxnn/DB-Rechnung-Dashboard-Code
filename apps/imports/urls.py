@@ -9,5 +9,6 @@ urlpatterns = [
     path("protokoll/", views.protokoll, name="protokoll"),
     path("<int:pk>/", views.vorschau, name="vorschau"),
     path("<int:pk>/uebernehmen/", views.uebernehmen, name="uebernehmen"),
+    path("<int:pk>/zuruecknehmen/", views.zuruecknehmen, name="zuruecknehmen"),
     path("<int:pk>/fehlerliste.xlsx", views.fehlerliste, name="fehlerliste"),
 ]

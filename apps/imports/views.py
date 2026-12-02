@@ -109,3 +109,20 @@ def protokoll(request):
         "-erstellt"
     )
     return render(request, "imports/protokoll.html", {"importe": importe})
+
+
+@login_required
+@require_POST
+def zuruecknehmen(request, pk):
+    imp = get_object_or_404(Import, pk=pk)
+    try:
+        anzahl = services.nimm_zurueck(
+            imp, nutzer=request.user, grund=request.POST.get("grund", "").strip()
+        )
+    except services.ImportFehler as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request, f"Import zurückgenommen: {anzahl} Datensätze entfernt."
+        )
+    return redirect("imports:vorschau", pk=pk)

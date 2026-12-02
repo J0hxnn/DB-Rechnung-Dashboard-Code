@@ -8,6 +8,7 @@ nichts übernommen. Beträge laufen nur als Decimal; in JSON stehen sie als Stri
 
 import datetime as dt
 import hashlib
+import importlib
 from decimal import Decimal
 
 from django.db import transaction
@@ -18,7 +19,15 @@ from calc.zeit import lokalisiere
 from .formate import lese_csv_text
 from .kodierung import dekodiere
 from .lesen import lese_xlsx
-from .models import Artikel, Datenzeile, Import, Importzeile, Kanal, Kostenart
+from .models import (
+    Aenderung,
+    Artikel,
+    Datenzeile,
+    Import,
+    Importzeile,
+    Kanal,
+    Kostenart,
+)
 from .pruefung import FEHLER, WARNUNG, Meldung, Pruefergebnis, pruefe_tabelle
 from .spalten import erkenne_vorlage, schlage_zuordnung_vor, uebertrage_zuordnung
 from .uploads import pruefe_upload, speichere_upload
@@ -29,6 +38,24 @@ class ImportFehler(Exception):
 
 
 HINZUFUEGEN, ERSETZEN = "hinzufuegen", "ersetzen"
+
+
+def _ist_offen(periode):
+    """Ist die Periode noch offen? Fragt apps/imports/abschluss.py (T-069, W5).
+
+    Solange es das Modul nicht gibt, gilt jede Periode als offen.
+    """
+    try:
+        abschluss = importlib.import_module("apps.imports.abschluss")
+    except ImportError:
+        return True
+    return bool(abschluss.ist_offen(periode))
+
+
+def _pruefe_offen(periode):
+    if not _ist_offen(periode):
+        raise ImportFehler(f"Die Periode {periode} ist abgeschlossen.")
+
 
 # Fachlicher Schlüssel eines Datensatzes (T-066) [E]: Kanal + Bestellnummer +
 # Position + Artikel + Kostenart. Vorläufig, bis die echten Musterexporte (T-004)
@@ -213,6 +240,7 @@ def starte_import(
     Die Basis (netto/brutto) kommt aus der Spalte, aus der Vorlage der Quelle oder
     aus `standard_basis`; fehlt sie überall, blockiert ein Fehler die Übernahme.
     """
+    _pruefe_offen(periode)
     geprueft = pruefe_upload(datei, dateiname)
     hash_ = datei_hash(datei)
     pfad = speichere_upload(datei, geprueft.art)
@@ -294,6 +322,7 @@ def uebernehme(imp, modus=None):
         raise ImportFehler(
             "Dieser Import wurde bereits übernommen oder zurückgenommen."
         )
+    _pruefe_offen(imp.periode)
     if imp.zeilen_fehler:
         raise ImportFehler(
             f"Die Übernahme ist gesperrt: {imp.zeilen_fehler} Zeile(n) mit Fehlern."
@@ -340,7 +369,7 @@ def uebernehme(imp, modus=None):
         )
     if modus == ERSETZEN:
         for alt in bisherige:
-            nimm_zurueck(alt)
+            _entferne_import(alt)
     elif bisherige:
         vorhanden = vorhandene_schluessel(imp, neu)
         doppelt = [z for z in neu if _schluessel(z) in vorhanden]
@@ -402,12 +431,46 @@ def konflikte(imp):
     }
 
 
-def nimm_zurueck(imp):
-    """Entfernt genau die Datensätze dieses Imports und markiert ihn (Baustein für T-068)."""
+def _entferne_import(imp):
+    """Löscht genau die Datensätze dieses Imports und markiert ihn als zurückgenommen."""
+    anzahl = imp.zeilen.count()
     imp.zeilen.all().delete()
     imp.status = Import.Status.ZURUECKGENOMMEN
     imp.zurueckgenommen_am = timezone.now()
     imp.save(update_fields=["status", "zurueckgenommen_am"])
+    return anzahl
+
+
+@transaction.atomic
+def nimm_zurueck(imp, nutzer=None, grund=""):
+    """Import zurücknehmen (T-068).
+
+    Entfernt genau die Datensätze dieses Imports (andere Importe derselben Periode
+    bleiben unberührt) und setzt den Status. Nur bei offener Periode. Die Rücknahme
+    wird im Änderungsprotokoll festgehalten (wer, wann, Anzahl, Grund). Ergebnisse
+    werden aus den Datenzeilen abgeleitet; die Periode ist danach also ohne diese
+    Zeilen neu gerechnet (gespeicherte Stände gehören zum Monatsabschluss, T-069).
+    """
+    imp = Import.objects.select_for_update().get(pk=imp.pk)
+    if imp.status != Import.Status.UEBERNOMMEN:
+        raise ImportFehler("Nur ein übernommener Import kann zurückgenommen werden.")
+    _pruefe_offen(imp.periode)
+    anzahl = _entferne_import(imp)
+    Aenderung.objects.create(
+        nutzer=nutzer if nutzer is not None and nutzer.is_authenticated else None,
+        nutzer_name=nutzer.get_username() if nutzer is not None else "",
+        modell="imports.import",
+        objekt_id=str(imp.pk),
+        objekt_text=str(imp)[:255],
+        aktion=Aenderung.Aktion.GEAENDERT,
+        feld="status",
+        alt=Import.Status.UEBERNOMMEN,
+        neu=(
+            f"{Import.Status.ZURUECKGENOMMEN}: {anzahl} Datensätze entfernt"
+            + (f"; Grund: {grund}" if grund else "")
+        ),
+    )
+    return anzahl
 
 
 def _schluessel(z):
