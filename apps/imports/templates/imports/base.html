@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="de" data-modus="dunkel" data-zweck="arbeit">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titel %}Import{% endblock %}</title>
+<script>try{var m=localStorage.getItem('modus');if(m)document.documentElement.setAttribute('data-modus',m)}catch(e){}</script>
+<style>
+:root,[data-modus="dunkel"]{--primary:#faff69;--on-primary:#0b0b0c;--canvas:#08090a;--panel:#101113;--panel-2:#16181a;--ink:#f7f8f8;--ink-2:#b6bbc4;--mute:#8a8f98;--hair:#23252a;--hair-strong:#34343a;--kante:inset 0 1px 0 rgba(255,255,255,.07);--schein:rgba(255,255,255,.20);--akzentschatten:rgba(250,255,105,.30);--glow:rgba(250,255,105,.18);--akzent-text:#faff69}
+[data-modus="hell"]{--canvas:#ffffff;--panel:#f7f6f4;--panel-2:#f1efec;--ink:#101113;--ink-2:#3f4045;--mute:#5f5d59;--hair:#e5e3df;--hair-strong:#cfccc6;--kante:none;--schein:rgba(17,19,22,.17);--akzentschatten:rgba(120,124,60,.34);--glow:rgba(120,124,60,.20);--akzent-text:#101113}
+*{box-sizing:border-box}
+html{color-scheme:dark}[data-modus="hell"]{color-scheme:light}
+body{margin:0;background:var(--canvas);color:var(--ink);font:400 15px/1.55 system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif;min-height:100vh}
+body::before{content:'';position:absolute;inset:0 0 auto 0;height:290px;background:radial-gradient(ellipse 60% 100% at 50% 0,var(--schein),transparent 70%);opacity:.5;pointer-events:none;z-index:0}
+[data-modus="hell"] body::before{height:200px}
+.kopf,.spalte{position:relative;z-index:1}
+.kopf{display:flex;justify-content:space-between;align-items:center;max-width:1080px;margin:0 auto;padding:18px 16px}
+.marke{font:500 12px ui-monospace,'SF Mono',Menlo,monospace;letter-spacing:.2em;text-transform:uppercase;color:var(--mute)}
+.spalte{max-width:1080px;margin:0 auto;padding:0 16px 80px}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.05;letter-spacing:-.035em;font-weight:650;margin:8px 0 16px}
+h2{font-size:19px;font-weight:600;letter-spacing:-.02em;margin:0 0 10px}
+.panel{background:var(--panel);border:1px solid var(--hair);border-radius:12px;box-shadow:var(--kante);padding:24px;margin:0 0 24px;transition:box-shadow .2s cubic-bezier(.22,.61,.36,1),border-color .2s}
+.panel:hover{border-color:var(--hair-strong);box-shadow:var(--kante),0 18px 34px -14px var(--akzentschatten)}
+.knopf{display:inline-block;font:600 15px system-ui,sans-serif;border-radius:9999px;padding:10px 20px;border:1px solid var(--hair-strong);background:transparent;color:var(--ink);text-decoration:none;cursor:pointer;transition:transform .2s cubic-bezier(.22,.61,.36,1),box-shadow .2s}
+.knopf:hover{transform:translateY(-2px);box-shadow:0 0 0 4px var(--glow)}
+.knopf:active{transform:scale(.985)}
+.knopf.haupt{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.knopf[disabled]{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
+label{display:block;margin:0 0 4px;color:var(--ink-2)}
+input,select{width:100%;background:var(--panel-2);color:var(--ink);border:1px solid var(--hair-strong);border-radius:8px;padding:10px;font:inherit}
+input:focus,select:focus{outline:2px solid var(--primary);outline-offset:1px}
+.feld{margin:0 0 16px}.fehlertext{color:var(--ink);font-weight:600}
+.mono{font-family:ui-monospace,'SF Mono',Menlo,monospace}
+.zahlen{font-variant-numeric:tabular-nums}
+.huelle{overflow-x:auto;border:1px solid var(--hair);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--hair);vertical-align:top}
+th{font:500 12px ui-monospace,'SF Mono',Menlo,monospace;letter-spacing:.2em;text-transform:uppercase;color:var(--mute);white-space:nowrap}
+th a{color:inherit;text-decoration:none}
+td.r,th.r{text-align:right}
+tbody tr:hover{background:var(--panel-2);box-shadow:inset 3px 0 0 var(--primary)}
+.zustand{font:500 12px ui-monospace,'SF Mono',Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;border:1px solid var(--hair-strong);border-radius:9999px;padding:2px 10px;color:var(--ink-2);white-space:nowrap}
+.zustand.fehler{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.zustand.warnung{color:var(--ink);border-color:var(--ink-2)}
+.filter{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px;padding-inline-end:34px}
+.filter a{color:var(--ink-2);text-decoration:none;border:1px solid var(--hair);border-radius:9999px;padding:6px 14px}
+.filter a[aria-current=true]{color:var(--on-primary);background:var(--primary);border-color:var(--primary)}
+.kennzahlen{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin:0 0 24px}
+.kennzahl b{display:block;font-size:32px;font-weight:700;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.meldungen{list-style:none;padding:0;margin:0 0 24px}.meldungen li{padding:10px 14px;border:1px solid var(--hair-strong);border-radius:8px;margin:0 0 8px;background:var(--panel)}
+.meldungen li.error{border-color:var(--primary)}
+.umschalter{font:500 12px ui-monospace,'SF Mono',Menlo,monospace;letter-spacing:.12em;text-transform:uppercase}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="kopf">
+  <span class="marke">DB-Rechnung · Import</span>
+  <button class="knopf umschalter" type="button" id="modus" aria-label="Hell/Dunkel umschalten">Hell / Dunkel</button>
+</header>
+<main class="spalte">
+{% if messages %}<ul class="meldungen">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+{% block inhalt %}{% endblock %}
+</main>
+<script>
+document.getElementById('modus').addEventListener('click',function(){var h=document.documentElement,n=h.getAttribute('data-modus')==='hell'?'dunkel':'hell';h.setAttribute('data-modus',n);try{localStorage.setItem('modus',n)}catch(e){}});
+</script>
+</body>
+</html>

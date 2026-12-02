@@ -1,0 +1,74 @@
+{% extends "imports/base.html" %}
+{% block titel %}Vorschau Import {{ imp.pk }}{% endblock %}
+{% block inhalt %}
+<span class="marke">Schritt 2 von 2 · {{ imp.get_status_display }}</span>
+<h1>Vorschau: {{ imp.datei_name }}</h1>
+<div class="kennzahlen">
+  <div class="panel kennzahl"><span class="marke">ok</span><b>{{ imp.zeilen_ok }}</b></div>
+  <div class="panel kennzahl"><span class="marke">Warnungen</span><b>{{ imp.zeilen_warnung }}</b></div>
+  <div class="panel kennzahl"><span class="marke">Fehler</span><b>{{ imp.zeilen_fehler }}</b></div>
+  <div class="panel kennzahl"><span class="marke">Umsatz netto</span><b>{{ imp.kontrollsummen.summe_umsatz_netto }}</b></div>
+  <div class="panel kennzahl"><span class="marke">Kosten</span><b>{{ imp.kontrollsummen.summe_kosten }}</b></div>
+</div>
+<div style="display:flex;gap:12px;flex-wrap:wrap;margin:0 0 24px">
+  <form method="post" action="{% url 'imports:uebernehmen' imp.pk %}">{% csrf_token %}
+    {% if konflikte.bisherige and not konflikte.doppelte_datei %}
+    <fieldset class="panel" style="margin:0 0 12px">
+      <legend class="marke">Für diese Periode und diesen Kanal gibt es schon Daten</legend>
+      <label><input type="radio" name="modus" value="ersetzen" style="width:auto"> Alte Daten ersetzen ({{ konflikte.bisherige|length }} früherer Import)</label>
+      <label><input type="radio" name="modus" value="hinzufuegen" style="width:auto"> Zu den alten Daten hinzufügen (Sätze mit gleichem Schlüssel werden abgelehnt)</label>
+    </fieldset>
+    {% endif %}
+    <button class="knopf haupt" type="submit" {% if not kann_uebernehmen %}disabled{% endif %}>Übernehmen</button>
+  </form>
+  {% if imp.zeilen_fehler or imp.zeilen_warnung %}<a class="knopf" href="{% url 'imports:fehlerliste' imp.pk %}">Fehlerliste (Excel)</a>{% endif %}
+  {% if imp.status == 'uebernommen' %}
+  <form method="post" action="{% url 'imports:zuruecknehmen' imp.pk %}" style="display:flex;gap:8px;flex-wrap:wrap">{% csrf_token %}
+    <input type="text" name="grund" placeholder="Grund (optional)" aria-label="Grund der Rücknahme" style="width:240px">
+    <button class="knopf" type="submit">Import zurücknehmen</button>
+  </form>
+  {% endif %}
+  <a class="knopf" href="{% url 'imports:hochladen' %}">Andere Datei</a>
+  <a class="knopf" href="{% url 'imports:protokoll' %}">Protokoll</a>
+</div>
+{% if konflikte.doppelte_datei %}<p class="fehlertext">Hinweis: Diese Datei wurde bereits übernommen (Import {{ konflikte.doppelte_datei.pk }}). Sie wird nicht doppelt gezählt.</p>{% endif %}
+{% if imp.zeilen_fehler %}<p class="fehlertext">Die Übernahme ist gesperrt, solange Fehler vorhanden sind.</p>{% endif %}
+<nav class="filter" aria-label="Filter nach Status">
+  <a href="?sort={{ sortierung }}{% if absteigend %}&richtung=ab{% endif %}" {% if not status %}aria-current="true"{% endif %}>Alle</a>
+  <a href="?status=ok&sort={{ sortierung }}{% if absteigend %}&richtung=ab{% endif %}" {% if status == 'ok' %}aria-current="true"{% endif %}>ok</a>
+  <a href="?status=warnung&sort={{ sortierung }}{% if absteigend %}&richtung=ab{% endif %}" {% if status == 'warnung' %}aria-current="true"{% endif %}>Warnung</a>
+  <a href="?status=fehler&sort={{ sortierung }}{% if absteigend %}&richtung=ab{% endif %}" {% if status == 'fehler' %}aria-current="true"{% endif %}>Fehler</a>
+</nav>
+<div class="huelle">
+<table>
+  <thead><tr>
+    <th><a href="?{% if status %}status={{ status }}&{% endif %}sort=zeile{% if sortierung == 'zeile' and not absteigend %}&richtung=ab{% endif %}">Zeile</a></th>
+    <th><a href="?{% if status %}status={{ status }}&{% endif %}sort=status{% if sortierung == 'status' and not absteigend %}&richtung=ab{% endif %}">Status</a></th>
+    <th>Beleg</th><th>Datum</th><th>Artikel</th>
+    <th class="r"><a href="?{% if status %}status={{ status }}&{% endif %}sort=betrag{% if sortierung == 'betrag' and not absteigend %}&richtung=ab{% endif %}">Betrag</a></th>
+    <th>Meldungen</th>
+  </tr></thead>
+  <tbody>
+  {% for z in seite %}
+  <tr>
+    <td class="zahlen">{{ z.zeile_nr }}</td>
+    <td><span class="zustand {{ z.status }}">{{ z.get_status_display }}</span></td>
+    <td>{{ z.rohwerte.werte.bestellnummer }}</td>
+    <td class="zahlen">{{ z.rohwerte.werte.belegzeit }}</td>
+    <td>{{ z.rohwerte.werte.artikel }}</td>
+    <td class="r zahlen">{{ z.rohwerte.werte.betrag }}</td>
+    <td>{% for m in z.meldungen %}<div>{{ m.text }}</div>{% endfor %}</td>
+  </tr>
+  {% empty %}
+  <tr><td colspan="7">Keine Zeilen für diesen Filter.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if seite.paginator.num_pages > 1 %}
+<p class="marke" style="margin-top:16px">Seite {{ seite.number }} von {{ seite.paginator.num_pages }}
+  {% if seite.has_previous %}· <a href="?{% if status %}status={{ status }}&{% endif %}sort={{ sortierung }}{% if absteigend %}&richtung=ab{% endif %}&seite={{ seite.previous_page_number }}">zurück</a>{% endif %}
+  {% if seite.has_next %}· <a href="?{% if status %}status={{ status }}&{% endif %}sort={{ sortierung }}{% if absteigend %}&richtung=ab{% endif %}&seite={{ seite.next_page_number }}">weiter</a>{% endif %}
+</p>
+{% endif %}
+{% endblock %}

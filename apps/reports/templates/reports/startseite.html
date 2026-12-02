@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% load zahlen %}
+{% block titel %}Kennzahlen · Controlling{% endblock %}
+{% block inhalt %}
+<section class="band" id="kennzahlen"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Übersicht</span>
+    <h1>Kennzahlen {{ periode|default:"" }}</h1>
+    <form class="periode" method="get">
+      <label for="periode">Periode</label>
+      <select name="periode" id="periode">
+        {% for p in perioden %}<option value="{{ p }}"{% if p == periode %} selected{% endif %}>{{ p }}</option>{% endfor %}
+      </select>
+      <button class="knopf" type="submit">Anzeigen</button>
+      <a href="{% url 'ranglisten' %}?periode={{ periode }}">Ranglisten</a>
+    </form>
+  </div>
+  {% if not periode %}<p class="leer">Noch keine Periode mit Daten.</p>{% endif %}
+  {% if blockiert %}<p class="blockiert">{{ blockiert }}</p>{% endif %}
+  {% if kennzahlen %}
+  <div class="raster-3">
+    {% for k in kennzahlen %}
+    <div class="panel kpi{% if k.kennzahl.hervorgehoben %} hervor{% endif %}" data-kennzahl="{{ k.kennzahl.schluessel }}">
+      <span class="marke">{{ k.kennzahl.name }}</span>
+      <p class="zahl">{% zeige k.aktuell k.kennzahl.art %}</p>
+      <dl>
+        <dt>Vormonat</dt><dd>{% zeige k.vormonat k.kennzahl.art %}</dd>
+        <dt>Abweichung</dt><dd>{% abweichung k.gegen_vormonat k.kennzahl.art %}</dd>
+        <dt>Vorjahr</dt><dd>{% zeige k.vorjahr k.kennzahl.art %}</dd>
+        <dt>Abweichung</dt><dd>{% abweichung k.gegen_vorjahr k.kennzahl.art %}</dd>
+        {% if k.plan is not None %}
+        <dt>Plan</dt><dd>{% zeige k.plan k.kennzahl.art %}</dd>
+        <dt>Ist − Plan</dt><dd>{% abweichung k.gegen_plan k.kennzahl.art %}</dd>
+        {% endif %}
+      </dl>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div></section>
+{% endblock %}
