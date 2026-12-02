@@ -6,8 +6,14 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.imports.middleware import AktuellerNutzerMiddleware
-from apps.imports.models import Aenderung, Artikel, Kanal, Kostenart
+from apps.imports.models import Aenderung, Artikel, Kanal, Kostenart, Stufe
 from apps.imports.protokoll import PROTOKOLLIERTE_MODELLE, aktueller_nutzer
+
+
+def stufe(name="DB I", nummer=1):
+    return Stufe.objects.get_or_create(
+        name=name, defaults={"reihenfolge": nummer, "bezugsobjekt": "artikel"}
+    )[0]
 
 
 def zeilen(**filter):
@@ -16,7 +22,7 @@ def zeilen(**filter):
 
 class ProtokollTest(TestCase):
     def test_anlegen_wird_je_feld_protokolliert(self):
-        Kostenart.objects.create(name="Verpackung", stufe="DB I")
+        Kostenart.objects.create(name="Verpackung", stufe=stufe())
         z = {a.feld: a for a in zeilen(modell="imports.kostenart")}
         self.assertEqual(z["name"].neu, "Verpackung")
         self.assertEqual(z["name"].alt, "")
@@ -27,7 +33,7 @@ class ProtokollTest(TestCase):
     def test_aenderung_speichert_alt_und_neu(self):
         k = Kostenart.objects.create(name="Verpackung")
         Aenderung.objects.all().delete()
-        k.stufe = "DB I"
+        k.stufe = stufe()
         k.save()
         (a,) = zeilen(modell="imports.kostenart")
         self.assertEqual((a.feld, a.alt, a.neu), ("stufe", "", "DB I"))
@@ -43,7 +49,7 @@ class ProtokollTest(TestCase):
         self.assertEqual(k.name, "A")
 
     def test_nur_geaenderte_felder_werden_protokolliert(self):
-        k = Kostenart.objects.create(name="Verpackung", stufe="DB I")
+        k = Kostenart.objects.create(name="Verpackung", stufe=stufe())
         Aenderung.objects.all().delete()
         k.begruendung = "Fällt mit dem Artikel weg."
         k.save()
@@ -68,7 +74,7 @@ class ProtokollTest(TestCase):
         self.assertEqual((z.feld, z.alt, z.neu), ("einstandspreis", "1.2345", "1.5000"))
 
     def test_loeschen_speichert_alte_werte(self):
-        k = Kostenart.objects.create(name="Porto", stufe="DB II")
+        k = Kostenart.objects.create(name="Porto", stufe=stufe("DB II", 2))
         Aenderung.objects.all().delete()
         k.delete()
         z = {a.feld: a for a in zeilen(modell="imports.kostenart")}
@@ -142,7 +148,7 @@ class WerTest(TestCase):
         self.client.force_login(admin)
         url = reverse("admin:imports_kostenart_change", args=[k.pk])
         r = self.client.post(
-            url, {"name": "Verpackung", "stufe": "DB I", "begruendung": "x"}
+            url, {"name": "Verpackung", "stufe": stufe().pk, "begruendung": "x"}
         )
         self.assertEqual(r.status_code, 302)
         z = {a.feld: a for a in zeilen(modell="imports.kostenart")}
@@ -170,7 +176,7 @@ class OberflaecheTest(TestCase):
     def setUp(self):
         self.admin = get_user_model().objects.create_superuser("chef", password="x")
         self.client.force_login(self.admin)
-        Kostenart.objects.create(name="Verpackung", stufe="DB I")
+        Kostenart.objects.create(name="Verpackung", stufe=stufe())
 
     def test_protokoll_ist_einsehbar(self):
         r = self.client.get(reverse("admin:imports_aenderung_changelist"))

@@ -11,8 +11,9 @@ Stufe und eine Begründung hat. Sonst wirft `pruefe_zuordnungen` einen
 `StufenFehler` mit einer Meldung, die alle betroffenen Kostenarten nennt.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 
 PRUEFFRAGE = "Fällt die Kostenart weg, wenn das Bezugsobjekt wegfällt?"
 
@@ -71,3 +72,62 @@ def pruefe_zuordnungen(zuordnungen: Iterable[Zuordnung], kontext: str = "") -> N
         raise StufenFehler(
             sorted(ohne_stufe), sorted(ohne_begruendung), sorted(mehrfach), kontext
         )
+
+
+@dataclass(frozen=True)
+class StufenErgebnis:
+    """Eine Stufe der Kaskade: ihre Kosten und der DB nach Abzug dieser Stufe."""
+
+    stufe: str
+    kosten: Decimal
+    db: Decimal
+
+
+def kostenarten_je_stufe(
+    zuordnungen: Iterable[Zuordnung], reihenfolge: Sequence[str]
+) -> dict[str, list[str]]:
+    """Welche Kostenarten zieht jede Stufe ab? Stufen in der konfigurierten Reihenfolge."""
+    ergebnis: dict[str, list[str]] = {stufe: [] for stufe in reihenfolge}
+    unbekannt: set[str] = set()
+    ohne_stufe: set[str] = set()
+    for z in zuordnungen:
+        stufe = (z.stufe or "").strip()
+        if not stufe:
+            ohne_stufe.add(z.kostenart)
+        elif stufe not in ergebnis:
+            unbekannt.add(z.kostenart)
+        else:
+            ergebnis[stufe].append(z.kostenart)
+    if ohne_stufe or unbekannt:
+        raise StufenFehler(sorted(ohne_stufe | unbekannt), [], [])
+    return {stufe: sorted(set(namen)) for stufe, namen in ergebnis.items()}
+
+
+def db_je_stufe(
+    erloese: Decimal,
+    kosten: Mapping[str, Decimal],
+    zuordnung: Mapping[str, str],
+    reihenfolge: Sequence[str],
+) -> list[StufenErgebnis]:
+    """Mehrstufige DB-Rechnung: je Stufe die Kosten ihrer Kostenarten abziehen.
+
+    `kosten` je Kostenart, `zuordnung` Kostenart -> Stufenname, `reihenfolge`
+    die konfigurierten Stufen. Eine Kostenart ohne oder mit unbekannter Stufe
+    blockiert die Rechnung (StufenFehler).
+    """
+    stufensumme = {stufe: Decimal(0) for stufe in reihenfolge}
+    fehlend = sorted(
+        art
+        for art in kosten
+        if zuordnung.get(art) is None or zuordnung[art] not in stufensumme
+    )
+    if fehlend:
+        raise StufenFehler(fehlend, [], [])
+    for art, betrag in kosten.items():
+        stufensumme[zuordnung[art]] += betrag
+    ergebnis = []
+    stand = erloese
+    for stufe in reihenfolge:
+        stand = stand - stufensumme[stufe]
+        ergebnis.append(StufenErgebnis(stufe, stufensumme[stufe], stand))
+    return ergebnis
