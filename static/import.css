@@ -29,3 +29,5 @@ th a { color:inherit; text-decoration:none; }
 th.links, td.links { text-align:left; }
 td.meldung { white-space:normal; min-width:260px; }
 .seiten { margin-top:16px; }
+.firmenebene-zeile { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.firmenebene-zeile input[type=text] { font:inherit; color:var(--ink); background:var(--panel-2); border:1px solid var(--linie-stark); border-radius:8px; padding:7px 12px; min-width:220px; }
