@@ -68,7 +68,8 @@ def liste(request: HttpRequest, slug: str) -> HttpResponse:
 def _bearbeiten(
     request: HttpRequest, seite: Pflegeseite, objekt: Any | None
 ) -> HttpResponse:
-    form = _formularklasse(seite)(request.POST or None, instance=objekt)
+    daten = request.POST if request.method == "POST" else None
+    form = _formularklasse(seite)(daten, instance=objekt)
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(
