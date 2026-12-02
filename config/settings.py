@@ -69,7 +69,7 @@ ROOT_URLCONF = "config.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -149,6 +149,7 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = "static/"
+STATICFILES_DIRS = [BASE_DIR / "static"]  # gemeinsames JoFlo-Gerüst (joflo.css/js)
 
 
 # Email
@@ -160,6 +161,20 @@ MAILERS = {
     },
 }
 
+
+# Datenimport (T-059)
+# Uploads liegen außerhalb jedes Web-Verzeichnisses (kein MEDIA_ROOT, kein static).
+IMPORT_UPLOAD_DIR = Path(
+    os.environ.get("IMPORT_UPLOAD_DIR", str(BASE_DIR / "data" / "uploads"))
+)
+IMPORT_MAX_UPLOAD_BYTES = int(
+    os.environ.get("IMPORT_MAX_UPLOAD_BYTES", str(20 * 1024 * 1024))
+)
+# Grenze für die entpackte Größe einer xlsx (Zip-Bomb-Schutz).
+IMPORT_MAX_UNPACKED_BYTES = int(
+    os.environ.get("IMPORT_MAX_UNPACKED_BYTES", str(200 * 1024 * 1024))
+)
+IMPORT_MAX_ZIP_MEMBERS = 2000
 
 # --- Sicherheits-Protokoll (T-042) ---
 MIDDLEWARE += ["apps.accounts.security_log.SecurityLogMiddleware"]

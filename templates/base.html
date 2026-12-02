@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block titel %}Controlling{% endblock %}</title>
-<link rel="stylesheet" href="{% static 'reports/joflo.css' %}">
+<link rel="stylesheet" href="{% static 'joflo.css' %}">
 </head>
 <body>
 <header class="kopf">
@@ -18,6 +18,7 @@
 </header>
 {% block leiste %}{% endblock %}
 <main>{% block inhalt %}{% endblock %}</main>
-<script src="{% static 'reports/joflo.js' %}"></script>
+{% block skripte %}{% endblock %}
+<script src="{% static 'joflo.js' %}"></script>
 </body>
 </html>
