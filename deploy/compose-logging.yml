@@ -1,0 +1,14 @@
+# T-015 Vorschlag: Log-Rotation für unsere Container. In compose.yml einbinden (YAML-Anker)
+# oder je Dienst übernehmen. Nur Entwurf, noch in keiner Compose-Datei.
+x-logging: &standard-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"      # höchstens ca. 50 MB je Container
+    # Hinweis: json-file kennt keine Tage; die Obergrenze richtet sich nach Größe.
+
+services:
+  app:
+    logging: *standard-logging
+  db:
+    logging: *standard-logging

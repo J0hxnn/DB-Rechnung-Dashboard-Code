@@ -12,6 +12,9 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 import os
 from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+from .secrets import lese_geheimnis
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -20,13 +23,20 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-g&388e93y@c1h5epnvw+m8$2-1)o2si8vamu#6*x(2n5!g4baw"
-
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 
-ALLOWED_HOSTS = []
+# SECURITY WARNING: keep the secret key used in production secret!
+# Ohne DJANGO_SECRET_KEY bricht der Start ab; nur im Entwicklungsmodus (DEBUG) gilt ein Dummy.
+SECRET_KEY = lese_geheimnis(
+    "DJANGO_SECRET_KEY", default="dev-only-not-a-secret" if DEBUG else None
+)
+
+ALLOWED_HOSTS = [
+    h
+    for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+    if h
+]
 
 
 # Application definition
@@ -49,6 +59,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.imports.middleware.AktuellerNutzerMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -76,11 +87,30 @@ WSGI_APPLICATION = "config.wsgi.application"
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+
+def _database_from_url(url: str) -> dict[str, object]:
+    """DATABASE_URL (postgres://user:pass@host:port/name) -> Django-Eintrag."""
+    u = urlparse(url)
+    if u.scheme not in ("postgres", "postgresql"):
+        raise ValueError("DATABASE_URL muss mit postgres:// beginnen")
+    return {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": u.path.lstrip("/"),
+        "USER": unquote(u.username or ""),
+        "PASSWORD": unquote(u.password or ""),
+        "HOST": u.hostname or "127.0.0.1",
+        "PORT": str(u.port or 5432),
     }
+
+
+# Ohne DATABASE_URL: SQLite (lokal, kein Docker nötig). CI und Produktion: Postgres 18.
+_DATABASE_URL = lese_geheimnis(
+    "DATABASE_URL", default=""
+)  # enthält das Passwort: auch als DATABASE_URL_FILE
+DATABASES = {
+    "default": _database_from_url(_DATABASE_URL)
+    if _DATABASE_URL
+    else {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}
 }
 
 
@@ -108,7 +138,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = "en-us"
 
-TIME_ZONE = "UTC"
+TIME_ZONE = "Europe/Berlin"  # Regel für Zeitstempel: calc/zeit.py
 
 USE_I18N = True
 
