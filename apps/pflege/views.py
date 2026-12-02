@@ -15,7 +15,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from .formulare import PflegeFormular
-from .seiten import SEITEN, Pflegeseite
+from .seite import Pflegeseite
+from .seiten import SEITEN
 
 
 def _seite(slug: str) -> Pflegeseite:
