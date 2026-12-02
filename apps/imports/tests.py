@@ -42,9 +42,7 @@ def pruefe(inhalt, name):
 class EndungenUndInhalt(SimpleTestCase):
     def test_xlsx_und_csv_werden_angenommen(self):
         self.assertEqual(pruefe(xlsx_bytes(), "a.xlsx").art, "xlsx")
-        self.assertEqual(
-            pruefe(b"Artikel;Umsatz\nA-1;1,5\n", "a.csv").art, "csv"
-        )
+        self.assertEqual(pruefe(b"Artikel;Umsatz\nA-1;1,5\n", "a.csv").art, "csv")
         self.assertEqual(pruefe("Müller;€\n".encode("cp1252"), "B.CSV").art, "csv")
 
     def test_unerlaubte_endungen_werden_abgelehnt(self):

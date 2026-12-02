@@ -164,14 +164,25 @@ def pruefe_tabelle(tabelle, zuordnung, stammdaten=None, pflichtfelder=PFLICHTFEL
                     )
                     for w in warn:
                         melde(feld, wert, w, WARNUNG, "typ")
+                elif feld == "basis":
+                    basis = _text(wert).lower()
+                    if basis not in ("netto", "brutto"):
+                        raise FormatFehler("erlaubt sind „netto“ und „brutto“")
+                    werte[feld] = basis
                 else:
                     werte[feld] = _text(wert)
             except FormatFehler as exc:
-                zahl = feld in ("betrag", "menge", "steuersatz")
+                erwartet = (
+                    "eine Zahl"
+                    if feld in ("betrag", "menge", "steuersatz")
+                    else "netto oder brutto"
+                    if feld == "basis"
+                    else "ein Datum"
+                )
                 melde(
                     feld,
                     wert,
-                    f"Erwartet wird {'eine Zahl' if zahl else 'ein Datum'}: {exc}",
+                    f"Erwartet wird {erwartet}: {exc}",
                     FEHLER,
                     "typ",
                 )

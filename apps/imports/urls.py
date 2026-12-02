@@ -1,0 +1,12 @@
+from django.urls import path
+
+from . import views
+
+app_name = "imports"
+
+urlpatterns = [
+    path("", views.hochladen, name="hochladen"),
+    path("<int:pk>/", views.vorschau, name="vorschau"),
+    path("<int:pk>/uebernehmen/", views.uebernehmen, name="uebernehmen"),
+    path("<int:pk>/fehlerliste.xlsx", views.fehlerliste, name="fehlerliste"),
+]
