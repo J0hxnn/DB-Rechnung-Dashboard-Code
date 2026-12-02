@@ -38,14 +38,17 @@ def test_einzelne_adresse_und_netz_gemischt() -> None:
 
 @override_settings(TRUSTED_PROXIES=("172.16.0.0/12",))
 def test_gefaelschter_eintrag_vorn_zaehlt_nie() -> None:
-    # Client schickt 6.6.6.6 mit; Caddy hängt die echte Adresse hinten an.
-    assert ermittle("172.18.0.2", "6.6.6.6, 203.0.113.9") == "203.0.113.9"
+    # Client schickt 198.51.100.66 mit; Caddy hängt die echte Adresse hinten an.
+    assert ermittle("172.18.0.2", "198.51.100.66, 203.0.113.9") == "203.0.113.9"
 
 
 @override_settings(TRUSTED_PROXIES=("172.16.0.0/12",))
 def test_mehrere_proxys_hintereinander_werden_uebersprungen() -> None:
     # Client 203.0.113.9 -> äußerer Caddy 172.17.0.9 -> innerer Caddy 172.18.0.2 -> App
-    assert ermittle("172.18.0.2", "6.6.6.6, 203.0.113.9, 172.17.0.9") == "203.0.113.9"
+    assert (
+        ermittle("172.18.0.2", "198.51.100.66, 203.0.113.9, 172.17.0.9")
+        == "203.0.113.9"
+    )
 
 
 @override_settings(TRUSTED_PROXIES=("172.16.0.0/12",))
