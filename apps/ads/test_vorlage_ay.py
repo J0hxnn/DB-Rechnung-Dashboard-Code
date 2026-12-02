@@ -94,7 +94,7 @@ class NormalisierenTest(TestCase):
                 DATUM.isoformat(),
                 "About You",
                 "",
-                "Sponsored Products",
+                "About You Sponsored Products",
                 "1001",
                 40,
                 500,
@@ -117,7 +117,11 @@ class NormalisierenTest(TestCase):
 
     def test_zeilen_ohne_spend_werden_ignoriert_und_gezaehlt(self):
         n = normalisiere(
-            zeile(1, 1.0), zeile(2), zeile(3, 0), zeile(4, 0.0), zeile(5, "")
+            zeile(1, 1.0),
+            zeile(2, None, 5),
+            zeile(3, 0, 5),
+            zeile(4, 0.0, 5),
+            zeile(5, "", 5),
         )
         self.assertEqual(n.info["zeilen_ohne_kosten"], 4)
         self.assertEqual(n.info["zeilen_leer"], 0)
@@ -125,8 +129,13 @@ class NormalisierenTest(TestCase):
         for i in range(2, 6):
             self.assertTrue(all(c == "" for c in n.tabelle[i]))
 
-    def test_zeile_mit_marke_aber_ohne_spend_ist_nicht_leer_sondern_ohne_spend(self):
+    def test_zeile_nur_mit_beschreibenden_spalten_ist_leer(self):
+        # Product ID, Marke usw. allein sind keine Werbedaten: 291 der 511 Zeilen im Muster.
         n = normalisiere(zeile(7, None, marke="X"))
+        self.assertEqual((n.info["zeilen_leer"], n.info["zeilen_ohne_kosten"]), (1, 0))
+
+    def test_zeile_mit_kennzahlen_aber_ohne_spend_ist_ohne_spend(self):
+        n = normalisiere(zeile(7, None, impr=10, marke="X"))
         self.assertEqual((n.info["zeilen_leer"], n.info["zeilen_ohne_kosten"]), (0, 1))
 
     def test_zaehlung_geht_auf(self):
@@ -230,7 +239,7 @@ class MitDemGenerischenImportTest(TestCase):
         w = erg.zeilen[0]["werte"]
         self.assertEqual(
             (w["plattform"], w["kampagne"], w["item_id"]),
-            ("About You", "Sponsored Products", "1001"),
+            ("About You", "About You Sponsored Products", "1001"),
         )
         self.assertEqual(w["datum"], DATUM)  # aus dem ISO-Text gelesen
         self.assertEqual(
@@ -298,6 +307,10 @@ class XlsxTest(TestCase):
         )
         status = [z["status"] for z in erg.zeilen]
         self.assertEqual(status.count("ok"), 2)
-        self.assertEqual(n.info["zeilen_ohne_kosten"], 2)
-        self.assertEqual(n.info["zeilen_leer"], 1)
+        self.assertEqual(
+            n.info["zeilen_ohne_kosten"], 1
+        )  # 1003: Kennzahlen, aber Spend 0
+        self.assertEqual(
+            n.info["zeilen_leer"], 2
+        )  # 1002 (nur Product ID) und die Leerzeile
         self.assertEqual(D(n.i["summe_spend_datei"]), D("15.5"))

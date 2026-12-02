@@ -5,9 +5,10 @@ Export „ay_sp_products-overviewaggregated“: ein Blatt, Kopf in Zeile 1, eine
 - `Ad Spend` als Kosten (Pflicht), `Ad Clicks Total` als Klicks, `Ad Impressions (Onsite)` als
   Impressionen, `Ad GMV` als Conversion-Wert (Grundlage für ROAS, T-119),
 - `ROAS (€)` und `Ad GMV` zusätzlich als Info je Zeile (`info["zeilen_info"]`), nur zur Anzeige.
-Ignoriert und gezählt werden Leerzeilen (alle Zellen leer) und Zeilen ohne Spend (leer oder 0).
+Ignoriert und gezählt werden Leerzeilen (keine Kennzahlen, nur beschreibende Spalten wie Product
+ID oder Brand gefüllt) und Zeilen ohne Spend (Kennzahlen vorhanden, aber Spend leer oder 0).
 Die Kontrollsumme der Datei ist die exakte Summe aller Ad-Spend-Werte (`summe_spend_datei`).
-Die Plattform ist fest „About You“, die Kampagne „Sponsored Products“, ein Konto gibt es nicht.
+Die Plattform ist fest „About You“, die Kampagne „About You Sponsored Products“, ein Konto gibt es nicht.
 Ob die Kosten netto oder brutto sind, steht in der Datei nicht (T-129): Das legt der Import fest.
 """
 
@@ -31,7 +32,7 @@ ZIELSPALTEN = (
 )
 SCHLUESSEL = "about_you_sp"
 PLATTFORM = "About You"
-KAMPAGNE = "Sponsored Products"
+KAMPAGNE = "About You Sponsored Products"
 
 PRODUCT_ID = "Product ID"
 SPEND = "Ad Spend"
@@ -39,6 +40,10 @@ KLICKS = "Ad Clicks Total"
 IMPRESSIONEN = "Ad Impressions (Onsite)"
 AD_GMV = "Ad GMV"
 ROAS_EUR = "ROAS (€)"
+# Beschreibende Spalten: Eine Zeile, in der nur diese gefüllt sind, hat keine Werbedaten (leer).
+BESCHREIBEND = {
+    _n for _n in (PRODUCT_ID, "Brand", "Product Group", "Product Category", "Gender")
+}
 
 
 class VorlagenFehler(ValueError):
@@ -111,6 +116,8 @@ def _normalisiere(
     def hole(zeile: list[Any], i: int | None) -> Any:
         return zeile[i] if i is not None and i < len(zeile) else None
 
+    beschreibend = {_name(n) for n in BESCHREIBEND}
+    kennzahlen = {i for i, k in enumerate(kopf) if _name(k) not in beschreibend}
     leerzeile: list[Any] = [""] * len(ZIELSPALTEN)
     ausgabe: list[list[Any]] = [list(ZIELSPALTEN)]
     leer = ohne_spend = mit_spend = ohne_id = 0
@@ -118,7 +125,7 @@ def _normalisiere(
     zeilen_info: dict[str, dict[str, str]] = {}
     for nr, roh in enumerate(tabelle[1:], start=2):
         zeile = list(roh)
-        if all(_leer(z) for z in zeile):
+        if all(_leer(z) for i, z in enumerate(zeile) if i in kennzahlen):
             leer += 1
             ausgabe.append(list(leerzeile))
             continue
