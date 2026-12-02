@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titel %}Provisionsabrechnung hochladen · Controlling{% endblock %}
+{% block inhalt %}
+<link rel="stylesheet" href="{% static 'import.css' %}">
+<section class="band"><div class="spalte">
+  {% include "imports/_nachrichten.html" %}
+  <div class="kopf-block">
+    <span class="marke">Ist-Provision · Schritt 1 von 2</span>
+    <h1>Provisionsabrechnung hochladen</h1>
+    <p class="lead">Die Excel-Datei des Marktplatzes (Blatt „Provisionsabrechnung“). Es entsteht zuerst nur eine Vorschau mit den Kontrollsummen. Die Spalte „Kunde“ wird nicht gelesen, die Datei wird nicht gespeichert.</p>
+  </div>
+  <p class="aktionen"><a class="knopf" href="{% url 'provision:liste' %}">Zur Liste</a></p>
+  <form method="post" enctype="multipart/form-data" class="panel formular">
+    {% csrf_token %}
+    {% for f in form.non_field_errors %}<div class="fehlertext">{{ f }}</div>{% endfor %}
+    {% for feld in form %}
+    <div>
+      <label for="{{ feld.id_for_label }}">{{ feld.label }}</label>
+      {{ feld }}
+      {% for f in feld.errors %}<div class="fehlertext">{{ f }}</div>{% endfor %}
+    </div>
+    {% endfor %}
+    <div><button class="knopf haupt" type="submit">Vorschau erzeugen</button></div>
+  </form>
+</div></section>
+{% endblock %}

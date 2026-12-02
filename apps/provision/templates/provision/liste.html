@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load static zahlen %}
+{% block titel %}Provisionsabrechnungen · Controlling{% endblock %}
+{% block inhalt %}
+<link rel="stylesheet" href="{% static 'import.css' %}">
+<section class="band"><div class="spalte">
+  {% include "imports/_nachrichten.html" %}
+  <div class="kopf-block">
+    <span class="marke">Ist-Provision</span>
+    <h1>Provisionsabrechnungen</h1>
+    <p class="lead">Die Abrechnungen des Marktplatzes werden nur importiert und neben der Pauschale ausgewiesen; DB1 rechnet weiter mit der Pauschale.</p>
+  </div>
+  <p class="aktionen"><a class="knopf" href="{% url 'provision:hochladen' %}">Abrechnung hochladen</a></p>
+  {% if abrechnungen %}
+  <div class="panel"><div class="huelle">
+    <table>
+      <thead><tr><th class="links">Nummer</th><th class="links">Kanal</th><th class="links">Zeitraum</th><th class="links">Status</th><th>Provision brutto</th><th>Nettogebühr</th></tr></thead>
+      <tbody>
+      {% for a in abrechnungen %}
+        <tr>
+          <td class="links"><a href="{% url 'provision:detail' a.pk %}">{{ a.nummer }}</a></td>
+          <td class="links">{{ a.kanal }}</td>
+          <td class="links">{{ a.zeitraum_von|date:"d.m.Y" }} bis {{ a.zeitraum_bis|date:"d.m.Y" }}</td>
+          <td class="links">{{ a.get_status_display }}</td>
+          <td>{{ a.gesamt_provision|euro }}</td>
+          <td>{{ a.netto_gesamt|euro }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div></div>
+  {% else %}
+  <p class="leer">Es gibt noch keine Provisionsabrechnung.</p>
+  {% endif %}
+</div></section>
+{% endblock %}
