@@ -62,3 +62,14 @@ def abweichung(abw, art):
     if isinstance(abw.relativ, Decimal):
         text += f" ({'+' if abw.relativ > 0 else ''}{prozent(abw.relativ)})"
     return text
+
+
+@register.filter
+def euro_text(wert):
+    """Betrag als Text aus dem gespeicherten Review ('1234.50') -> '1.234,50 €'; None -> '–'."""
+    if wert is None or wert == "":
+        return "–"
+    try:
+        return euro(Decimal(str(wert)))
+    except ArithmeticError:
+        return wert

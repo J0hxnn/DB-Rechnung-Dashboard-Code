@@ -8,7 +8,14 @@ from django.shortcuts import get_object_or_404, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
-from apps.imports.models import Artikel, Datenzeile, Importzeile, Kanal, Periode
+from apps.imports.models import (
+    Artikel,
+    Datenzeile,
+    Importzeile,
+    Kanal,
+    Monatsreview,
+    Periode,
+)
 from calc.formeln import NV
 from calc.stufen import StufenFehler
 
@@ -21,6 +28,7 @@ from .exporte_produkte import produkte_xlsx
 from .forms import PlanUploadForm
 from .kennzahlen import kennzahlen_der_periode
 from .plan_import import lese_plan, uebernimm_plan
+from .schluesselvergleich import SCHLUESSEL, vergleiche
 from .verlauf import db_kanaele, monatsverlauf
 from .xlsx_export import xlsx_antwort
 
@@ -364,6 +372,48 @@ def drilldown_quelle(request, pk):
             else "",
             "zurueck": request.GET.get("zurueck", ""),
         },
+    )
+
+
+@login_required
+@never_cache
+def schluesselvergleich(request):
+    """DB2 je Produkt unter zwei Verteilschlüsseln: ?a=Nettoumsatz&b=Stückzahl (Standard)."""
+    periode = waehle_periode(request)
+    try:
+        kanal = Kanal.objects.filter(pk=int(request.GET.get("kanal", ""))).first()
+    except ValueError:
+        kanal = None
+    a = SCHLUESSEL.get(request.GET.get("a", ""), SCHLUESSEL["Nettoumsatz"])
+    b = SCHLUESSEL.get(request.GET.get("b", ""), SCHLUESSEL["Stückzahl"])
+    kontext: dict[str, object] = {
+        "periode": periode,
+        "kanal": kanal,
+        "perioden": Periode.objects.order_by("-jahr", "-monat"),
+        "kanaele": Kanal.objects.order_by("name"),
+        "schluessel": list(SCHLUESSEL),
+        "a": a,
+        "b": b,
+    }
+    if periode is not None:
+        try:
+            kontext["vergleich"] = vergleiche(periode, a, b, kanal)
+        except StufenFehler as fehler:
+            kontext["blockiert"] = str(fehler)
+    return render(request, "reports/schluesselvergleich.html", kontext)
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET"])
+def monatsreview(request, pk=None):
+    """Monats-Review (T-078): das jüngste oder das der Periode `pk`."""
+    alle = Monatsreview.objects.select_related("periode")
+    review = get_object_or_404(alle, periode_id=pk) if pk is not None else alle.first()
+    return render(
+        request,
+        "reports/monatsreview.html",
+        {"review": review, "inhalt": review.inhalt if review else None, "alle": alle},
     )
 
 

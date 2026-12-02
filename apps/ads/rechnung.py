@@ -20,7 +20,7 @@ Text, Kanal und Produktgruppe = Name.
 """
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
@@ -45,12 +45,23 @@ class Einordnung:
 
 
 @dataclass(frozen=True)
+class PlattformInfo:
+    """Von der Plattform gemeldete Werte eines Artikels (nur Information, nie verrechnet)."""
+
+    umsatz: Decimal | None = None  # Summe „Umsatz“/„Ad GMV“ der direkten Kostensätze
+    roas: Decimal | None = None  # ROAS laut Plattform, gewichtet nach Kosten
+
+
+@dataclass(frozen=True)
 class AdsDaten:
     ausgaben: list[Ausgabe]
     conversion: dict[
         str, Decimal
     ]  # Conversion-Wert je Artikel (nur direkt, nur wo geliefert)
     vorhanden: bool  # gibt es in der Periode überhaupt Ads-Kosten?
+    plattform: dict[str, PlattformInfo] = field(
+        default_factory=dict
+    )  # je Artikel, nur Info
 
 
 def _zuordnungen() -> dict[tuple[str, str, str], list[Kampagnenzuordnung]]:
@@ -119,6 +130,9 @@ def ausgaben_der_periode(periode: Periode) -> AdsDaten:
     einordnungen = einordne_saetze(periode)
     ausgaben: list[Ausgabe] = []
     conversion: dict[str, Decimal] = {}
+    umsatz: dict[str, Decimal] = {}
+    roas_summe: dict[str, Decimal] = {}  # Σ ROAS × Kosten
+    roas_kosten: dict[str, Decimal] = {}  # Σ Kosten der Sätze mit ROAS
     for e in einordnungen:
         k = e.satz
         klicks = Decimal(k.klicks)
@@ -129,8 +143,25 @@ def ausgaben_der_periode(periode: Periode) -> AdsDaten:
                 conversion[artikel] = (
                     conversion.get(artikel, Decimal(0)) + k.conversion_wert
                 )
+            if k.plattform_umsatz is not None:
+                umsatz[artikel] = umsatz.get(artikel, Decimal(0)) + k.plattform_umsatz
+            if k.plattform_roas is not None and k.kosten_netto > 0:
+                roas_summe[artikel] = (
+                    roas_summe.get(artikel, Decimal(0))
+                    + k.plattform_roas * k.kosten_netto
+                )
+                roas_kosten[artikel] = (
+                    roas_kosten.get(artikel, Decimal(0)) + k.kosten_netto
+                )
         elif e.art == "geschluesselt":
             ausgaben.append(Ausgabe(k.kosten_netto, klicks, topf=e.topf))
         else:  # firma und nicht_zugeordnet: auf der Firmenebene, damit nichts verschwindet
             ausgaben.append(Ausgabe(k.kosten_netto, klicks))
-    return AdsDaten(ausgaben, conversion, bool(einordnungen))
+    plattform = {
+        a: PlattformInfo(
+            umsatz.get(a),
+            roas_summe[a] / roas_kosten[a] if a in roas_summe else None,
+        )
+        for a in set(umsatz) | set(roas_summe)
+    }
+    return AdsDaten(ausgaben, conversion, bool(einordnungen), plattform)

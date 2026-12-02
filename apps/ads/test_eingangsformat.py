@@ -128,7 +128,10 @@ class EingangsformatTest(TestCase):
 
     def test_nur_plattform_id_ohne_zuordnung_bietet_jetzt_zuordnen(self):
         imp = self.starte(KOPF + "2026-03;Otto;K;OT-9;;5.00\n")
-        self.assertEqual(imp.zeilen_fehler, 1)
+        self.assertEqual(
+            (imp.zeilen_fehler, imp.zeilen_warnung), (0, 1)
+        )  # Hinweis, kein Fehler
+        self.assertEqual(Decimal(imp.kontrollsummen["summe_kosten"]), Decimal("5.00"))
         self.assertEqual([o.item_id for o in importieren.offene_items(imp)], ["OT-9"])
 
     def test_nur_plattform_id_mit_vorhandener_zuordnung_ist_ok(self):

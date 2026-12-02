@@ -20,6 +20,7 @@ from calc import produktkennzahlen as pk
 from calc.ads_verteilung import (
     Ausgabe,
     Db2Abstimmung,
+    Schluessel,
     Verkauf,
     pruefe_db2,
     verteile_ads,
@@ -28,6 +29,8 @@ from calc.formeln import Ergebnis, db
 from calc.rundung import runde
 
 from .auswertung import NULL, _netto, _zeilen, ist_variabel
+
+VERSAND_ARTIKELNUMMER = "1000"  # Artikel 1000 ist Versand, kein Produkt
 
 
 @dataclass(frozen=True)
@@ -45,9 +48,20 @@ class Db2Zeile:
     conversion_wert: Decimal | None = (
         None  # für ROAS, None ohne Conversion-Werte im Import
     )
+    # Von der Plattform gemeldet (Otto „Umsatz“/„ROAS“, AY „Ad GMV“/„ROAS (€)“): nur Information
+    # neben den eigenen Kennzahlen, fließt in keine Rechnung ein (T-119).
+    plattform_umsatz: Decimal | None = None
+    plattform_roas: Decimal | None = None
+
+    @property
+    def ist_versand(self) -> bool:
+        """Artikel 1000 ist Versand und kein Produkt: ausgewiesen, aber nicht in Top/Flop."""
+        return self.artikelnummer == VERSAND_ARTIKELNUMMER
 
     @property
     def name(self) -> str:
+        if self.ist_versand:
+            return f"Versand (Artikel {self.artikelnummer})"
         return (
             f"{self.artikelnummer} · {self.bezeichnung}"
             if self.artikelnummer
@@ -122,8 +136,15 @@ class Db2Ergebnis:
         )
 
 
-def db2_je_produkt(periode: Periode, kanal: Kanal | None = None) -> Db2Ergebnis:
-    """DB1 je Artikel (Erlöse − variable Kosten) und Ads je Produkt, DB2 aus calc/."""
+def db2_je_produkt(
+    periode: Periode,
+    kanal: Kanal | None = None,
+    vorgabe: Schluessel | None = None,
+) -> Db2Ergebnis:
+    """DB1 je Artikel (Erlöse − variable Kosten) und Ads je Produkt, DB2 aus calc/.
+
+    Mit `vorgabe` (T-124, Schlüsselvergleich) gilt dieser Verteilschlüssel für alle Kostentöpfe
+    statt der konfigurierten; sonst die je Topf gültigen Schlüssel."""
     pruefe_periode(periode)
     erloese: dict[tuple[int, str], Decimal] = {}
     kosten: dict[tuple[int, str], Decimal] = {}
@@ -169,7 +190,11 @@ def db2_je_produkt(periode: Periode, kanal: Kanal | None = None) -> Db2Ergebnis:
             for a in ausgaben
             if a.topf and a.topf.art == "kanal" and a.topf.name == kanal.name
         ]
-    verteilung = verteile_ads(verkaeufe, ausgaben, schluessel_je_topf(periode.ende))
+    if vorgabe is None:
+        schluessel_map = schluessel_je_topf(periode.ende)
+    else:
+        schluessel_map = {a.topf: vorgabe for a in ausgaben if a.topf is not None}
+    verteilung = verteile_ads(verkaeufe, ausgaben, schluessel_map)
 
     fehlende = [int(k) for k in verteilung.artikel if int(k) not in artikel]
     for a in Artikel.objects.filter(pk__in=fehlende):
@@ -185,6 +210,8 @@ def db2_je_produkt(periode: Periode, kanal: Kanal | None = None) -> Db2Ergebnis:
             v.ads_geschluesselt,
             ", ".join(v.schluessel),
             ads.conversion.get(k),
+            ads.plattform[k].umsatz if k in ads.plattform else None,
+            ads.plattform[k].roas if k in ads.plattform else None,
         )
         for k, v in verteilung.artikel.items()
     ]
@@ -209,8 +236,9 @@ def db2_je_produkt(periode: Periode, kanal: Kanal | None = None) -> Db2Ergebnis:
 def top_und_flop(
     ergebnis: Db2Ergebnis, anzahl: int = 5
 ) -> tuple[list[Db2Zeile], list[Db2Zeile]]:
-    """Beste und schlechteste Produkte nach DB2; ein Produkt steht nie in beiden Listen."""
-    absteigend = sorted(ergebnis.zeilen, key=lambda z: (-z.db2, z.artikelnummer))
+    """Beste und schlechteste Produkte nach DB2; ein Produkt steht nie in beiden Listen, Versand zählt nicht."""
+    produkte = [z for z in ergebnis.zeilen if not z.ist_versand]
+    absteigend = sorted(produkte, key=lambda z: (-z.db2, z.artikelnummer))
     top = absteigend[:anzahl]
     namen = {z.artikel_id for z in top}
     flop = [z for z in reversed(absteigend) if z.artikel_id not in namen][:anzahl]
@@ -220,6 +248,6 @@ def top_und_flop(
 def ads_aber_negativ(ergebnis: Db2Ergebnis) -> list[Db2Zeile]:
     """Produkte, die Werbung bekommen haben und danach im Minus liegen, größter Verlust zuerst."""
     return sorted(
-        (z for z in ergebnis.zeilen if z.ads > 0 and z.db2 < 0),
+        (z for z in ergebnis.zeilen if z.ads > 0 and z.db2 < 0 and not z.ist_versand),
         key=lambda z: (z.db2, z.artikelnummer),
     )

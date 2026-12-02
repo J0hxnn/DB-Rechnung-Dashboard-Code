@@ -1,7 +1,7 @@
 {% if offene_zuordnungen %}
 <div class="panel zuordnen">
   <h2>Item-IDs ohne SKU</h2>
-  <p class="lead">Diese Item-/Produkt-IDs sind noch keiner SKU der Warenwirtschaft zugeordnet. Die Übernahme ist gesperrt, bis alle zugeordnet sind.</p>
+  <p class="lead">Diese Item-/Produkt-IDs sind noch keiner SKU der Warenwirtschaft zugeordnet. Die Kosten zählen in der Kontrollsumme mit und werden bei der Übernahme als „nicht zugeordnet“ gebucht; der Monatsabschluss geht erst nach der Zuordnung oder einer bewussten Buchung auf Firmenebene.</p>
   <form method="post" action="{% url 'ads:zuordnen' imp.pk %}">{% csrf_token %}
     <div class="huelle"><table>
       <thead><tr><th class="links">Plattform</th><th class="links">Item-ID</th><th>Zeilen</th><th>Kosten netto</th><th class="links">SKU</th></tr></thead>
