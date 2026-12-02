@@ -46,10 +46,10 @@ Jeder Dienst in `compose.prod.yml` schreibt seine Docker-Logs mit `json-file`, h
 `<projektordner>` enthält `compose.prod.yml`, `scripts/`, `deploy/` (Klon oder Kopie des Code-Repos) und die `.env` (Vorlage `.env.prod.example`, nie im Repo). `deploy.sh` und `rollback.sh` arbeiten in diesem Ordner; `DEPLOY_DIR=<projektordner>` muss gesetzt sein (kein Standard).
 
 ## Image
-Die CI baut auf `main` das Image und pusht es nach `ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>`. Der Server braucht einmalig `docker login ghcr.io` mit einem Token mit `read:packages`.
+Die CI baut auf `main` das Image und pusht es nach `ghcr.io/j0hxnn/db-rechnung-controlling:<git-sha>`. Der Server braucht einmalig `docker login ghcr.io` mit einem Token mit `read:packages`.
 
 ## Deploy
-`DEPLOY_DIR=<projektordner> scripts/deploy.sh ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>`
+`DEPLOY_DIR=<projektordner> scripts/deploy.sh ghcr.io/j0hxnn/db-rechnung-controlling:<git-sha>`
 
 Schritte: 1. `pg_dump -Fc` nach `.deploy/dumps/` → 2. Image ziehen → 3. `migrate` und `stufen_anlegen` (vor dem Start der neuen Version) → 4. `up -d --wait` → 5. Healthcheck im Container. Ein fehlgeschlagener Healthcheck bricht mit Exit 1 ab; die alte Version steht in `.deploy/vorher`.
 
