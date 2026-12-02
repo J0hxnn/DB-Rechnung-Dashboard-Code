@@ -80,8 +80,10 @@ def pruefe_ads_tabelle(
 ) -> Pruefergebnis:
     """Prüft die Tabelle.
 
-    `item_zuordnungen`: {(Plattform, Item-ID): SKU} (T-111). Ist es angegeben, blockiert eine
-    Item-ID ohne Zuordnung die Übernahme („jetzt zuordnen“); ohne Angabe wird nicht geprüft.
+    `item_zuordnungen`: {(Plattform, Item-ID): SKU} (T-111). Ist es angegeben, bekommt eine
+    Item-ID ohne Zuordnung eine Warnung („jetzt zuordnen“), blockiert aber nichts: die Kosten
+    bleiben in der Kontrollsumme, die Übernahme bucht sie als „nicht zugeordnet“ (Abstimmung,
+    Monatsabschluss); ohne Angabe wird nicht geprüft.
     `monat` (erster Tag des angegebenen Kalendermonats, T-128): Zeilen mit Datum außerhalb
     bekommen eine Warnung. `dateiwarnungen`: Texte, die als Warnung für die ganze Datei gelten.
     `zeilennummern`: Zeile in der Datei je Zeile der Tabelle (1-basiert), wenn eine Vorlage
@@ -266,8 +268,9 @@ def pruefe_ads_tabelle(
                 melde(
                     "item_id",
                     item,
-                    "Item-/Produkt-ID ist keiner SKU zugeordnet; jetzt zuordnen möglich.",
-                    FEHLER,
+                    "Item-/Produkt-ID ist keiner SKU zugeordnet; jetzt zuordnen möglich. "
+                    "Bis dahin wird die Zeile als „nicht zugeordnet“ gebucht.",
+                    WARNUNG,
                     "stammdaten",
                 )
             else:

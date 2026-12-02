@@ -102,13 +102,20 @@ class Pruefung(ItemBasis):
             self.TAB, schlage_ads_zuordnung_vor(self.TAB[0]), "netto", None, mapping
         )
 
-    def test_unzugeordnete_id_blockiert_mit_meldung(self):
+    def test_unzugeordnete_id_ist_ein_hinweis_und_blockiert_nicht(self):
         e = self.pruefe({})
-        self.assertTrue(e.blockiert)
+        self.assertFalse(e.blockiert)
         m = e.meldungen[0]
-        self.assertEqual((m.zeile, m.kategorie), (2, "stammdaten"))
+        self.assertEqual(
+            (m.zeile, m.kategorie, m.schwere), (2, "stammdaten", "warnung")
+        )
         self.assertIn("jetzt zuordnen", m.ursache)
+        self.assertIn("nicht zugeordnet", m.ursache)
         self.assertIn("I-1", m.text)
+        self.assertEqual(e.zeilen[0]["status"], "warnung")
+        self.assertIn(
+            "kosten", e.zeilen[0]["werte"]
+        )  # Zeile zählt für die Kontrollsumme
 
     def test_zugeordnete_id_ist_ok_und_zeigt_sku(self):
         e = self.pruefe({("G", "I-1"): "SKU-1"})
@@ -127,18 +134,36 @@ class Pruefung(ItemBasis):
 
 
 class Import_(ItemBasis):
-    def test_ids_ohne_sku_sperren_die_uebernahme_und_stehen_in_der_liste(self):
+    def test_kontrollsumme_zeigt_alle_kosten_unabhaengig_von_der_zuordnung(self):
         imp = self.starte()
-        self.assertEqual(imp.zeilen_fehler, 3)  # I-1 einmal, I-2 zweimal
-        with self.assertRaises(services.ImportFehler):
-            services.uebernehme(imp)
+        k = imp.kontrollsummen
+        self.assertEqual(Decimal(k["summe_kosten"]), Decimal("18.50"))
+        self.assertEqual(Decimal(k["summe_kosten_datei"]), Decimal("18.50"))
+        self.assertEqual(k["zeilen_gueltig"], 4)
+
+    def test_ids_ohne_sku_sind_hinweise_und_stehen_in_der_liste(self):
+        imp = self.starte()
+        self.assertEqual(
+            (imp.zeilen_fehler, imp.zeilen_warnung), (0, 3)
+        )  # I-1 einmal, I-2 zweimal
         offen = offene_items(imp)
         self.assertEqual(
             [(o.item_id, o.saetze, o.kosten) for o in offen],
             [("I-1", 1, Decimal("10.00")), ("I-2", 2, Decimal("7.50"))],
         )
         self.assertEqual(services.offene_zuordnungen(imp), offen)
-        self.assertEqual(AdsKostensatz.objects.count(), 0)
+        self.assertEqual(AdsKostensatz.objects.count(), 0)  # Vorschau schreibt nichts
+
+    def test_uebernahme_bucht_unzugeordnete_zeilen_als_nicht_zugeordnet(self):
+        from .abstimmung import ads_abstimmung
+
+        imp = self.starte()
+        self.assertEqual(services.uebernehme(imp), 4)
+        self.assertEqual(AdsKostensatz.objects.count(), 4)
+        ergebnis = ads_abstimmung(imp.periode)
+        self.assertFalse(
+            ergebnis.abschlussfaehig
+        )  # Monatsabschluss erst nach Zuordnung/Firmenebene
 
     def test_nach_zuordnung_und_neu_pruefen_geht_es(self):
         imp = self.starte()
@@ -233,7 +258,7 @@ class Oberflaeche(ItemBasis):
         self.assertContains(r, "gibt es nicht")
         self.assertEqual(ItemZuordnung.objects.count(), 0)
         imp.refresh_from_db()
-        self.assertEqual(imp.zeilen_fehler, 3)
+        self.assertEqual((imp.zeilen_fehler, imp.zeilen_warnung), (0, 3))
 
     def test_leere_sku_felder_werden_uebersprungen(self):
         imp = self.starte()

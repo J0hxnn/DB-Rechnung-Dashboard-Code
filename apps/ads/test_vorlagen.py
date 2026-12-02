@@ -366,11 +366,11 @@ class ItemMitSkuListe(Basis):
         self.assertEqual((imp.zeilen_ok, imp.zeilen_fehler), (1, 0))
         self.assertEqual(imp.vorschau_zeilen.get().rohwerte["werte"]["skus"], "S1, S2")
 
-    def test_ohne_zuordnung_und_ohne_skuliste_bleibt_es_ein_fehler(self):
+    def test_ohne_zuordnung_und_ohne_skuliste_gibt_es_einen_hinweis(self):
         imp = self.starte(
             self.KOPF + "01.11.2026;Otto;K;S0PGG0JB;;1,00\n", vorlage="generisch"
         )
-        self.assertEqual(imp.zeilen_fehler, 1)
+        self.assertEqual((imp.zeilen_fehler, imp.zeilen_warnung), (0, 1))
         self.assertIn("jetzt zuordnen", imp.vorschau_zeilen.get().meldungen[0]["text"])
 
     def test_skus_semikolon_und_leere_teile(self):
