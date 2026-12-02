@@ -5,7 +5,7 @@ from unittest import mock
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
-from apps.imports.models import Datenzeile, Import, Kanal, Kostenart, Periode
+from apps.imports.models import Datenzeile, Import, Kanal, Kostenart, Periode, Stufe
 from apps.reports import kennzahlen
 from apps.reports.kennzahlen import (
     KENNZAHLEN,
@@ -29,11 +29,17 @@ def periode_mit(jahr, monat, erloes, variabel, fix):
     lauf = Import.objects.create(
         periode=p, kanal=kanal, quelle="test", status=Import.Status.UEBERNOMMEN
     )
+    stufe_var, _ = Stufe.objects.get_or_create(
+        name="DB I", defaults={"reihenfolge": 1, "bezugsobjekt": Stufe.Bezug.ARTIKEL}
+    )
+    stufe_fix, _ = Stufe.objects.get_or_create(
+        name="DB II", defaults={"reihenfolge": 2, "bezugsobjekt": Stufe.Bezug.FIRMA}
+    )
     var, _ = Kostenart.objects.get_or_create(
-        name="Wareneinsatz", defaults={"stufe": "variabel", "begruendung": "x"}
+        name="Wareneinsatz", defaults={"stufe": stufe_var, "begruendung": "x"}
     )
     fx, _ = Kostenart.objects.get_or_create(
-        name="Miete", defaults={"stufe": "fix", "begruendung": "x"}
+        name="Miete", defaults={"stufe": stufe_fix, "begruendung": "x"}
     )
     for nr, (ka, betrag) in enumerate(
         [(None, erloes), (var, variabel), (fx, fix)], start=1
