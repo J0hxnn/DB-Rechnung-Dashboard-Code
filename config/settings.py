@@ -86,6 +86,10 @@ DATABASES = {
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
 
+# Passwoerter nur mit Argon2id (T-031). Django-Standard: 100 MiB, 2 Durchlaeufe, 8 Threads,
+# also mindestens so stark wie die OWASP-Empfehlung (19 MiB, 2 Durchlaeufe, 1 Thread).
+PASSWORD_HASHERS = ["django.contrib.auth.hashers.Argon2PasswordHasher"]
+
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
