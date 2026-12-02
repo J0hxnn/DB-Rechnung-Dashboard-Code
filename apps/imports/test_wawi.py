@@ -396,7 +396,12 @@ class EingabenTest(ImportBasis):
                 e[2].menge_liefer,
                 e[2].retoure_roh,
             ),
-            ("1000", D("4.90"), D(0), D(0)),  # Versanderlös im Betrag, nicht in der Menge
+            (
+                "1000",
+                D("4.90"),
+                D(0),
+                D(0),
+            ),  # Versanderlös im Betrag, nicht in der Menge
         )
         self.assertEqual((e[3].kanal, e[3].beleg), ("About You", "1000003"))
         self.assertEqual(
