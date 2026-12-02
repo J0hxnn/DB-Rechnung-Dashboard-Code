@@ -9,7 +9,7 @@ SCHREIBWEISEN = {
     "AY": ["AY", "ay", "About You", "about-you", "AboutYou", "ABOUT_YOU"],
     "AVO": ["AVO", "Avocado Store", "avocado", "AvocadoStore", "avocado-store"],
     "LIM": ["LIM", "Limango", "limango"],
-    "GAL": ["GAL", "Galaxus", "galaxus"],
+    "GAL": ["GAL", "Galeria", "galeria", "GALERIA"],
     "BOL": ["BOL", "Bol", "bol.com", "BOL.COM"],
     "Shopify": ["Shopify", "shopify", "SHOPIFY"],
 }
@@ -30,7 +30,7 @@ def test_jede_schreibweise_fuehrt_auf_ihr_kuerzel(kuerzel: str, text: str) -> No
 
 
 @pytest.mark.parametrize(
-    "text", ["", "Google", "Meta", "Amazon", "Ottoman", "AYE", "AV", "   "]
+    "text", ["", "Google", "Meta", "Amazon", "Ottoman", "AYE", "AV", "   ", "Galaxus"]
 )
 def test_unbekanntes_wird_nie_geraten(text: str) -> None:
     assert kuerzel_fuer(text) is None
