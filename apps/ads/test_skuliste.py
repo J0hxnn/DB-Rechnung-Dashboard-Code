@@ -123,3 +123,54 @@ class FehlerlisteTest(TestCase):
         fake = _itemskus(_Eintrag("Otto", "456", "OTTO-1-S"))
         with mock.patch.object(models, "ItemSkus", fake, create=True):
             self.assertEqual([o.item_id for o in nicht_zugeordnet()], ["789"])
+
+
+class MitEchtemItemSkusTest(TestCase):
+    """Das echte Modell ItemSkus (Otto-Import, T-125): skus ist eine JSON-Liste."""
+
+    def setUp(self) -> None:
+        for nr in ("O-S", "O-M", "AY-1"):
+            Artikel.objects.create(artikelnummer=nr, bezeichnung=nr)
+
+    def test_liest_die_json_liste(self) -> None:
+        models.ItemSkus.objects.create(
+            plattform="Otto", marktplatz_id="55", skus=["O-S", "O-M", "O-S"]
+        )
+        self.assertEqual(sku_liste("Otto", "55"), ["O-M", "O-S"])
+
+    def test_vorrang_und_rueckfall_mit_dem_echten_modell(self) -> None:
+        setze_zuordnung("Otto", "55", "AY-1")
+        self.assertEqual(
+            sku_liste("Otto", "55"), ["AY-1"]
+        )  # kein Eintrag: ItemZuordnung
+        models.ItemSkus.objects.create(
+            plattform="Otto", marktplatz_id="55", skus=["O-S"]
+        )
+        self.assertEqual(sku_liste("Otto", "55"), ["O-S"])  # ItemSkus hat Vorrang
+        models.ItemSkus.objects.filter(marktplatz_id="55").update(skus=[])
+        self.assertEqual(sku_liste("Otto", "55"), ["AY-1"])  # leere Liste: Rückfall
+
+    def test_fehlerliste_kennt_itemskus(self) -> None:
+        periode = Periode.objects.create(
+            jahr=2026, monat=11, beginn=date(2026, 11, 1), ende=date(2026, 11, 30)
+        )
+        lauf = Import.objects.create(
+            periode=periode, kanal=Kanal.objects.create(name="Otto"), quelle="t"
+        )
+        for nr, item in enumerate(("55", "56"), start=1):
+            AdsKostensatz.objects.create(
+                datum=date(2026, 11, 3),
+                plattform="Otto",
+                konto="k",
+                kampagne="c",
+                item_id=item,
+                klicks=1,
+                impressionen=1,
+                kosten_netto=Decimal("1.00"),
+                import_lauf=lauf,
+                zeile_nr=nr,
+            )
+        models.ItemSkus.objects.create(
+            plattform="Otto", marktplatz_id="55", skus=["O-S"]
+        )
+        self.assertEqual([o.item_id for o in nicht_zugeordnet()], ["56"])

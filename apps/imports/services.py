@@ -527,10 +527,10 @@ def konflikte(imp):
         "doppelte_datei": doppelte_datei(imp),
         "bisherige": _ads().kollidierende_importe(imp)
         if ads
-        else _sls().kollidierende_importe(imp)
-        if sls
         else []
         if art_des_imports(imp) == "artikelstamm"
+        else _sls().kollidierende_importe(imp)
+        if sls
         else list(bisherige_importe(imp)),
         "abgeschlossene_monate": _ads().abgeschlossene_monate_der_vorschau(imp)
         if ads
