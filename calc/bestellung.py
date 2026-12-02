@@ -1,4 +1,4 @@
-"""Erlös- und Kostenbestandteile einer Bestellung (T-054, Gerüst).
+"""Erlös- und Kostenbestandteile einer Bestellung (T-054).
 
 Alle Beträge netto und als Decimal. Die Reihenfolge, wie in der DB-Rechnung:
 
@@ -20,15 +20,11 @@ Regeln
 - Gebühren: Ist-Wert aus der Abrechnung (T-099) hat Vorrang, sonst gilt die
   hinterlegte Regel (Satz mal Bemessung plus Pauschale).
 
-Hinweis: Die Excel-Kette je Vorgangszeile steht in `calc/vorgang.py` (T-001, T-058); dort
-sind die Fragen unten für die Excel entschieden (Provision vom Erlös nach Retoure, Ware geht
-komplett in den Wareneinsatz zurück, Hinversand bleibt). Dieses Modul bleibt das allgemeine
-Bestellmodell mit Ist-Werten für Gebühren.
-
-Offen ([E], mit der Excel zu entscheiden und zu dokumentieren): Bemessung der
-Provision (hier Erlös nach Rabatt inklusive Versand), ob zurückgesandte Ware
-in den Wareneinsatz zurückgebucht wird (`wareneinsatz_retour`) und wie die
-Excel Retouren bisher behandelt hat.
+Hinweis: Die Excel-Kette je Vorgangszeile steht in `calc/vorgang.py` (T-001, T-058) und gilt
+für die Auswertung: Provision vom Erlös nach Retoure, Ware geht komplett in den Wareneinsatz
+zurück, Hinversand bleibt. Dieses Modul ist das allgemeine Bestellmodell mit Ist-Werten für
+Gebühren; DB I rechnet nach Beschluss T-099 weiter mit der Pauschale, die Entscheidungen stehen
+in docs/rechenlogik.md (Entscheidungen zu T-054).
 """
 
 from dataclasses import dataclass
