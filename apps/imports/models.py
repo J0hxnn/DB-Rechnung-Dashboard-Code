@@ -96,16 +96,46 @@ class Artikel(models.Model):
         return self.artikelnummer
 
 
-class Kostenart(models.Model):
-    """Kostenart mit genau einer DB-Stufe (T-048).
+class Stufe(models.Model):
+    """Konfigurierbare DB-Stufe (T-047): Name, Reihenfolge, Bezugsobjekt.
 
-    `stufe` ist vorläufig der Stufenname; T-047 ersetzt ihn durch die
-    konfigurierbare Stufe. `begruendung` hält die Antwort auf die Prüffrage
-    (siehe calc/stufen.py).
+    Die abgezogenen Kostenarten sind die Kostenarten, die auf die Stufe zeigen.
+    Die Stufen der Excel werden nach T-002 als Datensätze angelegt, nicht im Code.
+    """
+
+    class Bezug(models.TextChoices):
+        ARTIKEL = "artikel", "Artikel"
+        BESTELLUNG = "bestellung", "Bestellung"
+        KANAL = "kanal", "Kanal"
+        BEREICH = "bereich", "Bereich"
+        FIRMA = "firma", "Firma"
+
+    name = models.CharField(max_length=50, unique=True)
+    reihenfolge = models.PositiveSmallIntegerField(unique=True)
+    bezugsobjekt = models.CharField(max_length=10, choices=Bezug.choices)
+
+    class Meta:
+        ordering = ("reihenfolge",)
+        verbose_name_plural = "Stufen"
+
+    def __str__(self):
+        return self.name
+
+
+class Kostenart(models.Model):
+    """Kostenart mit genau einer DB-Stufe (T-048, T-047).
+
+    `begruendung` hält die Antwort auf die Prüffrage (siehe calc/stufen.py).
     """
 
     name = models.CharField(max_length=100, unique=True)
-    stufe = models.CharField(max_length=50, blank=True, default="")
+    stufe = models.ForeignKey(
+        "Stufe",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="kostenarten",
+    )
     begruendung = models.TextField(blank=True, default="")
 
     class Meta:
@@ -357,3 +387,40 @@ class Gebuehrenregel(models.Model):
 
     def __str__(self):
         return f"{self.kanal} {self.art} ab {self.gueltig_ab}"
+
+
+class Periodenabschluss(models.Model):
+    """Protokoll zu Abschluss und Wiederöffnen einer Periode (T-069).
+
+    Nur anhängen: die jüngste Zeile einer Periode bestimmt den Zustand. `stand` hält beim
+    Abschluss die Ergebnisse (Beträge als Strings, nie als JSON-Zahl) und Kontrollsummen,
+    damit sie auch nach späteren Änderungen reproduzierbar bleiben.
+    """
+
+    class Aktion(models.TextChoices):
+        ABGESCHLOSSEN = "abgeschlossen", "abgeschlossen"
+        WIEDERGEOEFFNET = "wiedergeoeffnet", "wiedergeöffnet"
+
+    periode = models.ForeignKey(
+        Periode, on_delete=models.PROTECT, related_name="abschluesse"
+    )
+    aktion = models.CharField(max_length=20, choices=Aktion.choices)
+    zeitpunkt = models.DateTimeField(auto_now_add=True)
+    nutzer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    nutzer_name = models.CharField(max_length=150, blank=True, default="")
+    begruendung = models.TextField(blank=True, default="")
+    stand = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ("-zeitpunkt", "-id")
+        verbose_name = "Periodenabschluss"
+        verbose_name_plural = "Periodenabschlüsse"
+
+    def __str__(self):
+        return f"{self.periode} {self.aktion}"

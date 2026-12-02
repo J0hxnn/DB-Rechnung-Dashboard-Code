@@ -18,6 +18,7 @@ from .models import (
     Gebuehrenregel,
     Kanal,
     Kostenart,
+    Stufe,
 )
 
 PROTOKOLLIERTE_MODELLE: tuple[type[Model], ...] = (
@@ -27,6 +28,7 @@ PROTOKOLLIERTE_MODELLE: tuple[type[Model], ...] = (
     Einstandspreis,
     Gebuehrenregel,
     Kostenart,
+    Stufe,
 )
 
 _nutzer: ContextVar[Any] = ContextVar("aenderung_nutzer", default=None)
@@ -45,8 +47,11 @@ def _text(wert: object) -> str:
 
 
 def _werte(objekt: Model) -> dict[str, str]:
+    """Feldwerte als Text; Verweise als lesbarer Name statt als Id."""
     return {
-        f.name: _text(f.value_from_object(objekt))
+        f.name: _text(
+            getattr(objekt, f.name) if f.is_relation else f.value_from_object(objekt)
+        )
         for f in objekt._meta.concrete_fields
         if not f.primary_key
     }
