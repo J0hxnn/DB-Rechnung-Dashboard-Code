@@ -1,22 +1,22 @@
 # Ersteinrichtung auf dem Greenbomb-Server (T-087, nur Dokumentation)
 
 Schritt für Schritt, mit genauen Befehlen. **Nichts davon wurde ausgeführt.** Hintergrund: `docs/deploy.md`.
-Zielordner: `/home/johann/projekte/controlling`. Der Server ist geteilt (Betreibers Live-Dienste laufen mit):
+Zielordner: `<projektordner>` (in dieser Anleitung der Platzhalter für den echten Pfad; er steht nur in der lokalen Notiz). Der Server ist geteilt (Betreibers Live-Dienste laufen mit):
 nichts anfassen, was nicht in dieser Liste steht, und keine Befehle wie `docker compose down` in fremden Ordnern.
 
 Wer macht was: Schritte 1 bis 9 macht Johann (bzw. die Worker-Session mit seinem Zugang), Schritt 8 (Caddy) macht **Betreiber**.
 
 ## 0. Vorher bereitlegen
-- SSH-Zugang als `johann` auf den Server, Rechte für `docker` (Gruppe `docker`) und für Schritt 7 `sudo`.
+- SSH-Zugang auf den Server (Benutzer `<benutzer>`), Rechte für `docker` (Gruppe `docker`) und für Schritt 7 `sudo`.
 - GitHub-Token (Classic, nur `read:packages`) für das Image und, falls der Code per `git clone` kommt, ein Lesezugriff auf das Repo (Deploy-Key oder Token mit `repo` lesend). Beides in den Passwortmanager, nicht in Dateien im Repo.
 - Von Betreiber: Name des Docker-Netzes seines Caddy und Name seines Caddy-Containers (Schritt 4).
-- DNS: `controlling.greenbomb.shop` zeigt auf den Server (macht Betreiber bzw. Johann im DNS).
+- DNS: `<domain>` zeigt auf den Server (macht Betreiber bzw. Johann im DNS).
 - Die Git-SHA des Images, das deployt werden soll: Commit auf `main` mit grüner CI (die CI pusht `ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>`).
 
 ## 1. Ordner anlegen
 ```sh
-mkdir -p /home/johann/projekte/controlling
-cd /home/johann/projekte/controlling
+mkdir -p <projektordner>
+cd <projektordner>
 ```
 
 ## 2. Code holen und am Image anmelden
@@ -29,7 +29,7 @@ git checkout <git-sha>          # dieselbe SHA wie das Image
 ```
 **b) Nur die drei Teile kopieren (vom Laptop):**
 ```sh
-scp -r compose.prod.yml scripts deploy johann@<server>:/home/johann/projekte/controlling/
+scp -r compose.prod.yml scripts deploy <benutzer>@<server>:<projektordner>/
 ```
 Am Image-Register anmelden (einmalig; das Token mit `read:packages` wird über stdin gelesen, nicht als Argument):
 ```sh
@@ -46,7 +46,7 @@ openssl rand -base64 36        # Wert für POSTGRES_PASSWORD
 python3 -c "import secrets; print(secrets.token_urlsafe(64))"   # Wert für DJANGO_SECRET_KEY
 nano .env
 ```
-Einzutragen: `POSTGRES_PASSWORD`, `DJANGO_SECRET_KEY`, `DOMAIN=controlling.greenbomb.shop`, `PROXY_NETZ`, `PROXY_CADDY` (Schritt 4). Beide Geheimnisse zusätzlich in den Passwortmanager (T-086). **Nicht** ändern, sobald die DB angelegt ist: `POSTGRES_PASSWORD` steckt dann im Volume.
+Einzutragen: `POSTGRES_PASSWORD`, `DJANGO_SECRET_KEY`, `DOMAIN=<domain>`, `PROXY_NETZ`, `PROXY_CADDY` (Schritt 4). Beide Geheimnisse zusätzlich in den Passwortmanager (T-086). **Nicht** ändern, sobald die DB angelegt ist: `POSTGRES_PASSWORD` steckt dann im Volume.
 Bleibt `COMPOSE_PROFILES` auskommentiert, wird kein eigener Caddy gestartet (richtig hier: Betreibers Caddy ist der Proxy).
 
 ## 4. PROXY_NETZ und PROXY_CADDY ablesen
@@ -63,8 +63,8 @@ Beide Werte in `.env` eintragen. Das Netz muss als **externes** Netz existieren 
 
 ## 5. Deploy
 ```sh
-cd /home/johann/projekte/controlling
-scripts/deploy.sh ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>
+cd <projektordner>
+DEPLOY_DIR="$PWD" scripts/deploy.sh ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>
 ```
 Das Skript: (kein Dump beim ersten Mal) → Image ziehen → DB starten, `migrate` und `stufen_anlegen` → `up -d --wait` → Healthcheck im Container. Erwartet am Ende `HTTP 200` oder `HTTP 302` (unter 500 gilt als lebendig) und `== fertig in … s`.
 Bricht es ab: Meldung lesen, `docker compose -f compose.prod.yml logs --tail=100 web`; Rückweg `scripts/rollback.sh` (beim ersten Deploy gibt es nichts zurückzurollen, dann Ursache beheben und erneut ausführen).
@@ -78,7 +78,7 @@ Benutzername frei, Passwort mindestens 15 Zeichen, in den Passwortmanager. Weite
 ## 7. Timer für das Monats-Review (braucht `sudo`)
 Die Vorlagen unter `deploy/systemd/` zeigen noch auf `/srv/controlling`; beim Einspielen den Pfad anpassen:
 ```sh
-sed 's#/srv/controlling#/home/johann/projekte/controlling#' deploy/systemd/monats-review.service | sudo tee /etc/systemd/system/monats-review.service >/dev/null
+sed "s#/srv/controlling#$PWD#" deploy/systemd/monats-review.service | sudo tee /etc/systemd/system/monats-review.service >/dev/null
 sudo cp deploy/systemd/monats-review.timer /etc/systemd/system/monats-review.timer
 sudo systemctl daemon-reload
 sudo systemctl enable --now monats-review.timer
@@ -97,7 +97,7 @@ Johann gibt Betreiber `deploy/caddy/controlling.caddy` und diese Bitte:
 3. Rückmeldung an Johann, wenn der Reload durch ist.
 Wir validieren und laden Betreibers Caddy **nicht** selbst. Danach von außen prüfen:
 ```sh
-curl -sI https://controlling.greenbomb.shop/login/ | head -5     # 200, Strict-Transport-Security, kein Server-Header
+curl -sI https://<domain>/login/ | head -5     # 200, Strict-Transport-Security, kein Server-Header
 ```
 
 ## 9. A9 (T-009): `docker ps` prüfen und Hinweis an Betreiber
@@ -111,14 +111,14 @@ Hinweis an Betreiber (Hintergrund `docs/betrieb/T-009-firewall-vorschlag.md`): D
 ## 10. Optional: nächtlicher pg_dump — NUR NACH JOHANNS JA
 Zurückgestellt (T-080, T-081); nicht einrichten, solange Johann nicht ausdrücklich zugestimmt hat. Der Dump liegt dann auf demselben Server und ersetzt keine Sicherung außerhalb (die ist offen, `docs/betrieb/T-081-backup.md`); `deploy.sh` sichert vor jedem Deploy ohnehin.
 ```sh
-# als johann: crontab -e, eine Zeile (täglich 02:30, 14 Tage behalten)
-30 2 * * * cd /home/johann/projekte/controlling && mkdir -p .deploy/dumps && docker compose -f compose.prod.yml exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > .deploy/dumps/nacht-$(date -u +\%Y\%m\%d).dump && find .deploy/dumps -name 'nacht-*.dump' -mtime +14 -delete
+# als <benutzer>: crontab -e, eine Zeile (täglich 02:30, 14 Tage behalten)
+30 2 * * * cd <projektordner> && mkdir -p .deploy/dumps && docker compose -f compose.prod.yml exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > .deploy/dumps/nacht-$(date -u +\%Y\%m\%d).dump && find .deploy/dumps -name 'nacht-*.dump' -mtime +14 -delete
 ```
 Prüfen am nächsten Tag: `ls -l .deploy/dumps/nacht-*.dump` (Datei nicht leer). Wiederherstellung: `docs/betrieb/T-082-restore-test.md`.
 
 ## Abschluss-Check
 - [ ] `docker compose -f compose.prod.yml ps`: `web` und `db` healthy.
-- [ ] https://controlling.greenbomb.shop/login/ erreichbar, Anmeldung mit dem Admin klappt.
+- [ ] https://<domain>/login/ erreichbar, Anmeldung mit dem Admin klappt.
 - [ ] `systemctl list-timers monats-review.timer` zeigt den nächsten Lauf.
 - [ ] `docker ps`: keine Host-Ports bei unseren Containern.
 - [ ] Geheimnisse im Passwortmanager, `.env` mit Rechten 600, nicht im Repo.
