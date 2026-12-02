@@ -20,6 +20,7 @@ from apps.imports.models import Import, Periode
 from apps.imports.services import ImportFehler
 from apps.imports.uploads import pruefe_upload, speichere_upload
 
+from .itemzuordnung import OffenesItem, zuordnungen_dict
 from .models import AdsKostensatz
 from .pruefung import kontrollsummen_ads, pruefe_ads_tabelle
 from .spalten import schlage_ads_zuordnung_vor
@@ -68,7 +69,9 @@ def starte_ads_import(
     tabelle = services.lese_tabelle(pfad, geprueft.art)
     kopf = [str(k).strip() for k in tabelle[0]] if tabelle else []
     felder = zuordnung if zuordnung is not None else schlage_ads_zuordnung_vor(kopf)
-    erg = pruefe_ads_tabelle(tabelle, felder, kosten_basis, steuersatz)
+    erg = pruefe_ads_tabelle(
+        tabelle, felder, kosten_basis, steuersatz, zuordnungen_dict()
+    )
     gueltig = _gueltige_werte(erg)
     anker_tag = max((w["datum"] for w in gueltig), default=timezone.localdate())
     imp = Import.objects.create(
@@ -203,3 +206,40 @@ def stimme_ab_ads(imp):
                     f"{name}: Kontrollsumme {imp.kontrollsummen.get(name)}, übernommene Daten {wert}"
                 )
     return abweichungen
+
+
+@services._als_importfehler
+@transaction.atomic
+def neu_pruefen_ads(imp):
+    """Vorschau aus der gespeicherten Datei neu aufbauen (z. B. nach „jetzt zuordnen“)."""
+    if imp.status != Import.Status.VORSCHAU:
+        raise ImportFehler("Nur eine Vorschau kann neu geprüft werden.")
+    art = "xlsx" if imp.datei_pfad.endswith(".xlsx") else "csv"
+    tabelle = services.lese_tabelle(imp.datei_pfad, art)
+    z = imp.zuordnung or {}
+    steuersatz = Decimal(z["steuersatz"]) if z.get("steuersatz") else None
+    erg = pruefe_ads_tabelle(
+        tabelle,
+        z.get("felder") or {},
+        z.get("basis") or None,
+        steuersatz,
+        zuordnungen_dict(),
+    )
+    services.schreibe_vorschau(
+        imp, tabelle, erg, kontrollsummen_ads(_gueltige_werte(erg))
+    )
+    return erg
+
+
+def offene_items(imp) -> list[OffenesItem]:
+    """Item-IDs der Vorschau ohne Zuordnung (für „jetzt zuordnen“), nach Kosten absteigend."""
+    bekannt = set(zuordnungen_dict())
+    gruppen: dict[tuple[str, str], list] = {}
+    for _, w in _zeilen_werte(imp):
+        item, plattform = w.get("item_id", ""), w.get("plattform", "")
+        if item and plattform and (plattform, item) not in bekannt:
+            gruppen.setdefault((plattform, item), []).append(
+                Decimal(w.get("kosten") or "0")
+            )
+    offen = [OffenesItem(p, i, len(k), sum(k, NULL)) for (p, i), k in gruppen.items()]
+    return sorted(offen, key=lambda o: (-o.kosten, o.plattform, o.item_id))

@@ -134,3 +134,30 @@ class Kampagnenzuordnung(models.Model):
 
     def __str__(self) -> str:
         return f"{self.plattform}/{self.kampagne} ab {self.gueltig_ab} → {self.topf}"
+
+
+class ItemZuordnung(models.Model):
+    """Ordnet die Item-/Produkt-ID einer Plattform der SKU der Warenwirtschaft zu (T-111).
+
+    Die SKU ist die Artikelnummer. Pro Plattform und Item-ID gibt es genau eine Zuordnung.
+    Kostensätze mit Item-ID werden darüber direkt dem Artikel zugerechnet (T-117); Item-IDs
+    ohne Zuordnung bleiben in der Fehlerliste, bis sie zugeordnet sind. Änderungen stehen im
+    Änderungsprotokoll (PROTOKOLLIERTE_MODELLE).
+    """
+
+    plattform = models.CharField(max_length=50)
+    item_id = models.CharField(max_length=64)
+    artikel = models.ForeignKey(Artikel, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ("plattform", "item_id")
+        verbose_name = "Item-Zuordnung"
+        verbose_name_plural = "Item-Zuordnungen"
+        constraints = (
+            models.UniqueConstraint(
+                fields=["plattform", "item_id"], name="itemzuordnung_eindeutig"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.plattform} {self.item_id} → {self.artikel.artikelnummer}"

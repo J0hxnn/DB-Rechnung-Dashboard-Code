@@ -11,11 +11,11 @@ from django.urls import reverse
 from openpyxl import Workbook
 
 from apps.imports import services
-from apps.imports.models import Datenzeile, Import, Importzeile, Kanal
+from apps.imports.models import Artikel, Datenzeile, Import, Importzeile, Kanal
 from apps.imports.services import ImportFehler
 
 from .importieren import starte_ads_import
-from .models import AdsKostensatz
+from .models import AdsKostensatz, ItemZuordnung
 from .pruefung import pruefe_ads_tabelle
 from .spalten import schlage_ads_zuordnung_vor
 
@@ -33,6 +33,11 @@ class AdsBasis(TestCase):
     def setUpTestData(cls):
         cls.nutzer = get_user_model().objects.create_user("u", password="x")
         cls.kanal = Kanal.objects.create(name="Avocado Store")
+        for nr, item in (("A-1", "I-1"), ("A-2", "I-2")):
+            artikel = Artikel.objects.create(artikelnummer=nr, bezeichnung=nr)
+            ItemZuordnung.objects.create(
+                plattform="Google Ads", item_id=item, artikel=artikel
+            )
 
     def starte(self, text=BERICHT, name="ads.csv", basis="netto", satz=None, **kw):
         return starte_ads_import(
