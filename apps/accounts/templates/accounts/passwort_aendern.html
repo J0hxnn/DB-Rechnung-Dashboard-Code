@@ -1,0 +1,15 @@
+{% load static %}<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><title>Passwort ändern</title></head>
+<body>
+<h1>Passwort ändern</h1>
+<p>Mindestens 15 Zeichen. Einfügen und Passwortmanager sind erlaubt.</p>
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button type="submit">Passwort ändern</button>
+</form>
+<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Abmelden</button></form>
+<script src="{% static 'accounts/passwort-anzeigen.js' %}"></script>
+</body>
+</html>

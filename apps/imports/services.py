@@ -7,8 +7,9 @@ nichts übernommen. Beträge laufen nur als Decimal; in JSON stehen sie als Stri
 """
 
 import datetime as dt
+import functools
 import hashlib
-import importlib
+import os
 from decimal import Decimal
 
 from django.db import transaction
@@ -16,6 +17,7 @@ from django.utils import timezone
 
 from calc.zeit import lokalisiere
 
+from .abschluss import PeriodeAbgeschlossen, ist_offen
 from .formate import lese_csv_text
 from .kodierung import dekodiere
 from .lesen import lese_xlsx
@@ -40,21 +42,26 @@ class ImportFehler(Exception):
 HINZUFUEGEN, ERSETZEN = "hinzufuegen", "ersetzen"
 
 
-def _ist_offen(periode):
-    """Ist die Periode noch offen? Fragt apps/imports/abschluss.py (T-069, W5).
-
-    Solange es das Modul nicht gibt, gilt jede Periode als offen.
-    """
-    try:
-        abschluss = importlib.import_module("apps.imports.abschluss")
-    except ImportError:
-        return True
-    return bool(abschluss.ist_offen(periode))
-
-
 def _pruefe_offen(periode):
-    if not _ist_offen(periode):
+    """Abgeschlossene Perioden nehmen keine Importe an (T-069, apps/imports/abschluss.py)."""
+    if not ist_offen(periode):
         raise ImportFehler(f"Die Periode {periode} ist abgeschlossen.")
+
+
+def _als_importfehler(funktion):
+    """Wandelt PeriodeAbgeschlossen (Sicherungs-Signale von T-069) in ImportFehler um.
+
+    Steht außerhalb von transaction.atomic, damit zuerst zurückgerollt wird.
+    """
+
+    @functools.wraps(funktion)
+    def innen(*args, **kwargs):
+        try:
+            return funktion(*args, **kwargs)
+        except PeriodeAbgeschlossen as exc:
+            raise ImportFehler(f"{exc}.") from exc
+
+    return innen
 
 
 # Fachlicher Schlüssel eines Datensatzes (T-066) [E]: Kanal + Bestellnummer +
@@ -223,6 +230,7 @@ def _fuelle_vorschau(imp, tabelle, zuordnung, standard_basis=None):
     return erg
 
 
+@_als_importfehler
 @transaction.atomic
 def starte_import(
     datei,
@@ -307,6 +315,7 @@ def lege_stammdaten_an(imp, standard_basis=None):
         return neu_pruefen(imp, standard_basis=standard_basis)
 
 
+@_als_importfehler
 @transaction.atomic
 def uebernehme(imp, modus=None):
     """Stufe 2: Vorschau übernehmen. Alles oder nichts, in einer Transaktion.
@@ -441,6 +450,7 @@ def _entferne_import(imp):
     return anzahl
 
 
+@_als_importfehler
 @transaction.atomic
 def nimm_zurueck(imp, nutzer=None, grund=""):
     """Import zurücknehmen (T-068).
@@ -553,3 +563,23 @@ def stimme_ab(imp):
                     f"{name}: Kontrollsumme {imp.kontrollsummen.get(name)}, übernommene Daten {aus_db[name]}"
                 )
     return abweichungen
+
+
+@_als_importfehler
+@transaction.atomic
+def verwirf_vorschau(imp):
+    """Verwirft eine Vorschau samt Staging-Zeilen und hochgeladener Datei.
+
+    Eine offene Vorschau blockiert den Monatsabschluss (T-069); verwerfen räumt sie weg.
+    Produktivdaten sind nie betroffen (eine Vorschau hat keine Datenzeilen).
+    """
+    imp = Import.objects.select_for_update().get(pk=imp.pk)
+    if imp.status != Import.Status.VORSCHAU:
+        raise ImportFehler("Nur eine Vorschau kann verworfen werden.")
+    pfad = imp.datei_pfad
+    imp.delete()
+    if pfad:
+        try:
+            os.remove(pfad)
+        except OSError:
+            pass  # Datei schon weg: kein Grund, das Verwerfen scheitern zu lassen

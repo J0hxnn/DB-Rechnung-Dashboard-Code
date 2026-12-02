@@ -21,14 +21,18 @@ STATUS_FILTER = ("ok", "warnung", "fehler")
 def hochladen(request):
     form = ImportForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
-        imp = services.starte_import(
-            form.cleaned_data["datei"],
-            form.cleaned_data["datei"].name,
-            form.periode(),
-            form.cleaned_data["kanal"],
-            request.user,
-        )
-        return redirect("imports:vorschau", pk=imp.pk)
+        try:
+            imp = services.starte_import(
+                form.cleaned_data["datei"],
+                form.cleaned_data["datei"].name,
+                form.periode(),
+                form.cleaned_data["kanal"],
+                request.user,
+            )
+        except services.ImportFehler as exc:
+            form.add_error(None, str(exc))
+        else:
+            return redirect("imports:vorschau", pk=imp.pk)
     return render(request, "imports/hochladen.html", {"form": form})
 
 
@@ -126,3 +130,16 @@ def zuruecknehmen(request, pk):
             request, f"Import zurückgenommen: {anzahl} Datensätze entfernt."
         )
     return redirect("imports:vorschau", pk=pk)
+
+
+@login_required
+@require_POST
+def verwerfen(request, pk):
+    imp = get_object_or_404(Import, pk=pk)
+    try:
+        services.verwirf_vorschau(imp)
+    except services.ImportFehler as exc:
+        messages.error(request, str(exc))
+        return redirect("imports:vorschau", pk=pk)
+    messages.success(request, "Vorschau verworfen.")
+    return redirect("imports:protokoll")
