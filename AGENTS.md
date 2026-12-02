@@ -23,7 +23,8 @@ Controlling-Plattform (Deckungsbeitragsrechnung) für Greenbomb. Stack: Django 6
 
 ## Harte Regeln
 - Geld nur als `Decimal`, nie `float`. Abnahme: centgenau wie die Excel.
-- Keine echten Daten im Repo (auch nicht in Fixtures, Tests, Logs). `data/` und `.env` sind ignoriert.
+- Keine echten Daten im Repo (auch nicht in Fixtures, Tests, Logs). `data/`, `Input/`, `.env` und alle `.xlsx/.xls/.xlsm/.csv` außerhalb von `tests/fixtures/` sind ignoriert und werden von Hook und CI abgelehnt.
+- `pre-commit install` ist Pflicht (einmal je Klon). Commits nur mit expliziten Pfaden, nie `git add -A` oder `git add .`.
 - Migration im selben Commit wie die Modelländerung. Die CI (`makemigrations --check`) macht PRs ohne Migration rot; der Deploy führt `migrate` vor dem Start der neuen Version aus (T-026).
 - Rechenlogik: Test zuerst.
 - Ein Branch und ein PR je Aufgabe (Aufgaben-ID im Branch- und PR-Titel, z. B. `t-019-...`).
