@@ -1,7 +1,7 @@
 # Deploy (T-025, T-026, T-079)
 
 ## Ziel
-Der Greenbomb-Server (`server.example.org`) hat schon einen Caddy in Docker (Betreibers Ordner `/pfad/zum/proxy`) und Live-Kundendienste. Die Plattform läuft **hinter diesem Caddy** unter `controlling.greenbomb.shop`. Betreibers Container werden nicht verändert. Ziel-Ordner der Plattform: `/home/johann/projekte/controlling`.
+Der Greenbomb-Server (`server.example.org`) hat schon einen Caddy in Docker (Betreibers Ordner `/pfad/zum/proxy`) und Live-Kundendienste. Die Plattform läuft **hinter diesem Caddy** unter `<domain>`. Betreibers Container werden nicht verändert. Ziel-Ordner der Plattform: `<projektordner>`.
 
 ## Aufbau (`compose.prod.yml`)
 | Dienst | Aufgabe | Netz | Port |
@@ -16,8 +16,8 @@ Der Greenbomb-Server (`server.example.org`) hat schon einen Caddy in Docker (Bet
 
 ## Was Betreiber tun muss (einmalig)
 1. Name des Docker-Netzes seines Caddy (`docker network ls`) und den Containernamen nennen; Johann trägt sie als `PROXY_NETZ` und `PROXY_CADDY` in die `.env` der Plattform ein. An Betreibers Container selbst ändert sich nichts: `web` tritt seinem Netz bei.
-2. `deploy/caddy/controlling.caddy` in seinen Proxy-Ordner kopieren, einbinden (`import`) und `caddy validate` plus Reload. Der Block setzt `controlling.greenbomb.shop`, `reverse_proxy controlling-web:8000`, das Upload-Limit 20 MB (T-059) und die Header aus T-038 (HSTS, nosniff, Referrer-Policy, ohne Server-Header).
-3. DNS: `controlling.greenbomb.shop` zeigt auf den Server.
+2. `deploy/caddy/controlling.caddy` in seinen Proxy-Ordner kopieren, einbinden (`import`) und `caddy validate` plus Reload. Der Block setzt `{$DOMAIN}` (Betreiber setzt `DOMAIN` in der Umgebung seines Caddy-Containers oder ersetzt den Platzhalter beim Kopieren), `reverse_proxy controlling-web:8000`, das Upload-Limit 20 MB (T-059) und die Header aus T-038 (HSTS, nosniff, Referrer-Policy, ohne Server-Header).
+3. DNS: `<domain>` zeigt auf den Server.
 
 Die CI prüft den Block mit `caddy validate`, stellt Betreibers Caddy als Container im Proxy-Netz nach und testet Ende zu Ende (Header, 413 bei über 20 MB, echte Client-IP im Sicherheitslog).
 
@@ -40,13 +40,13 @@ Es gibt keinen Mailversand und keine Selbstbedienung: Nutzer und Passwörter ver
 6. **Passwort vergessen:** Die Seite „Passwort vergessen?“ auf der Anmeldeseite sagt nur: an den Admin wenden. Der Admin setzt ein neues Passwort (Schritt 3).
 
 ## `.env` und Ordner
-`/home/johann/projekte/controlling` enthält `compose.prod.yml`, `scripts/`, `deploy/` (Klon oder Kopie des Code-Repos) und die `.env` (Vorlage `.env.prod.example`, nie im Repo). `deploy.sh` und `rollback.sh` arbeiten in diesem Ordner (`DEPLOY_DIR` überschreibt ihn).
+`<projektordner>` enthält `compose.prod.yml`, `scripts/`, `deploy/` (Klon oder Kopie des Code-Repos) und die `.env` (Vorlage `.env.prod.example`, nie im Repo). `deploy.sh` und `rollback.sh` arbeiten in diesem Ordner; `DEPLOY_DIR=<projektordner>` muss gesetzt sein (kein Standard).
 
 ## Image
 Die CI baut auf `main` das Image und pusht es nach `ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>`. Der Server braucht einmalig `docker login ghcr.io` mit einem Token mit `read:packages`.
 
 ## Deploy
-`scripts/deploy.sh ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>`
+`DEPLOY_DIR=<projektordner> scripts/deploy.sh ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>`
 
 Schritte: 1. `pg_dump -Fc` nach `.deploy/dumps/` → 2. Image ziehen → 3. `migrate` und `stufen_anlegen` (vor dem Start der neuen Version) → 4. `up -d --wait` → 5. Healthcheck im Container. Ein fehlgeschlagener Healthcheck bricht mit Exit 1 ab; die alte Version steht in `.deploy/vorher`.
 
