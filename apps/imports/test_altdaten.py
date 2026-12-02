@@ -196,18 +196,105 @@ class Monate(SimpleTestCase):
         )
         self.assertEqual(altdaten.monatsname(m), "altdaten_2026-02.csv")
 
-    def test_unbekannte_kanaele(self):
+    def filtere(self, vorgaenge, retouren=()):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         st = altdaten.Statistik()
-        p = mappe(
-            Path(tmp.name) / "x.xlsx",
-            [vz(art="B2B_NO"), vz(beleg="2", art="B2B_NO"), vz(beleg="3")],
+        p = mappe(Path(tmp.name) / "x.xlsx", vorgaenge, retouren)
+        e = altdaten.ohne_unbekannte_kanaele(
+            altdaten.vereinige([altdaten.lese_datei(p, 0, st)]), st
         )
+        return e, st
+
+    def test_b2b_vorgaenge_werden_uebersprungen_und_gezaehlt(self):
+        e, st = self.filtere(
+            [
+                vz(art="B2B_NO"),
+                vz(beleg="2", art="B2B_NO"),
+                vz(beleg="3", art="B2B_VO"),
+                vz(beleg="4"),
+            ]
+        )
+        self.assertEqual([x.zeile[altdaten.IDX_POSITION] for x in e], ["4"])
+        self.assertEqual(dict(st.uebersprungen_kanal), {"B2B_NO": 2, "B2B_VO": 1})
+
+    def test_retouren_zu_uebersprungenen_vorgaengen_werden_mit_uebersprungen(self):
+        e, st = self.filtere(
+            [vz(auftrag="b2b-1", art="B2B_NO"), vz(auftrag="c2c-1", beleg="2")],
+            [
+                rz(auftrag="b2b-1", beleg="RET_1"),
+                rz(auftrag="c2c-1", beleg="RET_2"),
+                rz(
+                    auftrag="alt-9", beleg="RET_3"
+                ),  # Bestellung außerhalb der Datei: bleibt
+            ],
+        )
+        retouren = sorted(
+            x.zeile[altdaten.IDX_POSITION] for x in e if x.art == RETOUREN
+        )
+        self.assertEqual(retouren, ["RET_2", "RET_3"])
+        self.assertEqual(st.uebersprungen_retouren, 1)
+
+    def test_retoure_mit_mehreren_auftragsnummern_bleibt_wenn_ein_c2c_treffer_dabei_ist(
+        self,
+    ):
+        e, st = self.filtere(
+            [vz(auftrag="b2b-1", art="B2B_NO"), vz(auftrag="c2c-1", beleg="2")],
+            [rz(auftrag="b2b-1,c2c-1", beleg="RET_1")],
+        )
+        self.assertEqual(st.uebersprungen_retouren, 0)
+        self.assertEqual(sum(1 for x in e if x.art == RETOUREN), 1)
+
+    def test_bekannte_kanaele_bleiben(self):
+        e, st = self.filtere(
+            [
+                vz(art=k, beleg=str(i))
+                for i, k in enumerate(
+                    [
+                        "B2C_Avocado",
+                        "B2C_SHOPIFY",
+                        "TB_AY_1",
+                        "TB_OT_2",
+                        "TB_LM_3",
+                        "TB_GL_4",
+                        "TB_BO_5",
+                    ]
+                )
+            ]
+        )
+        self.assertEqual((len(e), sum(st.uebersprungen_kanal.values())), (7, 0))
+
+    def test_teilmonat_und_nur_retouren_im_bericht(self):
+        vorgaenge = [
+            vz(beleg="1", datum="2026-10-02"),
+            vz(beleg="2", datum="2026-10-26"),
+            vz(beleg="3", datum="2026-09-30"),
+        ]
+        retouren = [rz(beleg="RET_1", datum="2026-11-05")]
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        st = altdaten.Statistik()
+        p = mappe(Path(tmp.name) / "x.xlsx", vorgaenge, retouren)
         monate = altdaten.nach_monaten(
             altdaten.vereinige([altdaten.lese_datei(p, 0, st)]), st
         )
-        self.assertEqual(dict(altdaten.unbekannte_kanaele(monate)), {"B2B_NO": 2})
+        hinweise = altdaten.monatsart(monate)
+        self.assertEqual(set(hinweise), {"2026-10", "2026-11"})
+        self.assertIn("Teilmonat bis 26.10.2026", hinweise["2026-10"])
+        self.assertEqual(hinweise["2026-11"], "nur Retouren")
+        text = altdaten.bericht(st, monate)
+        self.assertIn("[Teilmonat bis 26.10.2026, Monatsende 31.10.]", text)
+        self.assertIn("[nur Retouren]", text)
+
+    def test_voller_letzter_monat_ist_kein_teilmonat(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        st = altdaten.Statistik()
+        p = mappe(Path(tmp.name) / "x.xlsx", [vz(datum="2026-10-31")])
+        monate = altdaten.nach_monaten(
+            altdaten.vereinige([altdaten.lese_datei(p, 0, st)]), st
+        )
+        self.assertEqual(altdaten.monatsart(monate), {})
 
 
 @override_settings(IMPORT_UPLOAD_DIR=Path(tempfile.mkdtemp()))
@@ -317,7 +404,7 @@ class Laden(TestCase):
         )
         self.assertEqual(feb.count(), 3)
 
-    def test_unbekannte_kanaele_werden_uebersprungen_und_gemeldet(self):
+    def test_b2b_wird_nicht_geladen_aber_im_bericht_gezaehlt(self):
         p = mappe(
             self.dir / "c.xlsx",
             [
@@ -325,19 +412,26 @@ class Laden(TestCase):
                 vz(beleg="2", datum="2026-05-02"),
             ],
         )
-        with self.assertRaisesRegex(CommandError, "1 Monat"):
-            self.befehl(p, ausfuehren=True)
+        text = self.befehl(p, ausfuehren=True)
         self.assertEqual(
             list(Import.objects.values_list("periode__monat", flat=True)), [5]
         )
         self.assertFalse(Kanal.objects.filter(name="B2B_NO").exists())
+        self.assertIn(
+            "nicht B2C, wie in der Excel übersprungen: 1 Vorgänge (B2B_NO 1)", text
+        )
 
-    def test_kanaele_anlegen_laedt_auch_unbekannte_kennungen(self):
+    def test_nur_b2b_in_der_datei_ergibt_keinen_monat_ohne_fehler(self):
         p = mappe(
             self.dir / "c.xlsx", [vz(beleg="1", art="B2B_NO", datum="2026-04-02")]
         )
-        self.befehl(p, ausfuehren=True, kanaele_anlegen=True)
-        self.assertEqual(Datenzeile.objects.get().kanal.name, "B2B_NO")
+        text = self.befehl(p, ausfuehren=True)
+        self.assertEqual(Import.objects.count(), 0)
+        self.assertIn("nicht B2C", text)
+
+    def test_bericht_nennt_teilmonat(self):
+        text = self.befehl(self.b)
+        self.assertIn("Teilmonat bis 01.03.2026", text)
 
     def test_abgeschlossener_monat_wird_nicht_beruehrt(self):
         from . import abschluss

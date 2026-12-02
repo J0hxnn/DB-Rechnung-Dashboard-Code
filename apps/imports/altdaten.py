@@ -7,15 +7,20 @@ Ablauf (Logik hier, Befehl in management/commands/altdaten_laden.py):
    Position, Artikel). Kommt ein Schlüssel in mehreren Dateien vor, gilt die SPÄTERE Datei (der neuere
    Stand der WaWi); innerhalb einer Datei bleiben alle Zeilen (mehrere Positionen sind keine Dubletten).
    Gleiche Zeilen in beiden Dateien zählen als „in beiden“, geänderte als „abweichend“.
-3. Die Zeilen werden nach Monat der Belegzeit (Vorgänge: Lieferdatum, Retouren: Datum) geteilt; eine
+3. Wie die Excel zählt die Plattform nur die B2C-Kanäle (Überblick: AY, Shopify, AVO, LIM, OTT, GAL,
+   BOL; PIVOT: Filter B2C): Vorgänge mit unbekannter Kanalkennung (B2B_NO, B2B_SHOPIFY, B2B_VO) und
+   die zugehörigen Retouren werden nicht geladen, aber im Bericht gezählt. Es entstehen keine
+   B2B-Kanäle.
+4. Die Zeilen werden nach Monat der Belegzeit (Vorgänge: Lieferdatum, Retouren: Datum) geteilt; eine
    Zeile ohne lesbares Datum wird nicht geladen, aber gezählt und gemeldet.
-4. Je Monat entsteht EIN Import (Vorgänge und Retouren zusammen) über die normale Strecke (Vorschau,
+5. Je Monat entsteht EIN Import (Vorgänge und Retouren zusammen) über die normale Strecke (Vorschau,
    Prüfung, Protokoll, Dubletten per Datei-Hash, Übernahme, Rücknahme). Dieselbe Eingabe ergibt
    dieselbe Monatsdatei und damit denselben Hash: ein zweiter Lauf lädt nichts doppelt.
 EK, Artikelstamm und SLS-Rechnungen stehen in anderen Blättern der Arbeitsmappe und kommen als
 zweiter Schritt (B33, B34), nicht hier.
 """
 
+import calendar
 import csv
 import datetime as dt
 import io
@@ -68,6 +73,10 @@ class Statistik:
         default_factory=Counter
     )  # Art -> Zeilen ohne lesbares Datum
     leerzeilen: int = 0
+    uebersprungen_kanal: Counter = field(
+        default_factory=Counter
+    )  # Kennung -> Vorgänge (nicht B2C)
+    uebersprungen_retouren: int = 0  # Retouren zu übersprungenen Vorgängen
 
 
 @dataclass(frozen=True)
@@ -154,6 +163,47 @@ def vereinige(
     return sorted(alle, key=lambda e: (e.art, e.datei, e.quelle))
 
 
+def ohne_unbekannte_kanaele(
+    eintraege: list[Eintrag], statistik: Statistik | None = None
+) -> list[Eintrag]:
+    """Lässt Vorgänge mit unbekannter Kanalkennung (B2B) und ihre Retouren weg, zählt sie aber.
+
+    Eine Retoure gehört zu einem übersprungenen Vorgang, wenn eine ihrer Auftragsnummern dort
+    vorkommt und zu keinem geladenen Vorgang. Retouren ohne Treffer (ältere Bestellungen) bleiben.
+    """
+    from .wawi_eingaben import auftragsnummern
+
+    bekannt = bekannte_kanaele()
+
+    def fremd(e: Eintrag) -> bool:
+        return (
+            e.art == VORGAENGE
+            and bool(e.zeile[IDX_KANAL])
+            and e.zeile[IDX_KANAL] not in bekannt
+        )
+
+    behalten_nr: set[str] = set()
+    uebersprungen_nr: set[str] = set()
+    for e in eintraege:
+        if e.art == VORGAENGE:
+            ziel = uebersprungen_nr if fremd(e) else behalten_nr
+            ziel.update(auftragsnummern(e.zeile[IDX_BESTELLNUMMER]))
+    ergebnis: list[Eintrag] = []
+    for e in eintraege:
+        if fremd(e):
+            if statistik is not None:
+                statistik.uebersprungen_kanal[e.zeile[IDX_KANAL]] += 1
+            continue
+        if e.art == RETOUREN:
+            nummern = set(auftragsnummern(e.zeile[IDX_BESTELLNUMMER]))
+            if nummern & uebersprungen_nr and not nummern & behalten_nr:
+                if statistik is not None:
+                    statistik.uebersprungen_retouren += 1
+                continue
+        ergebnis.append(e)
+    return ergebnis
+
+
 def nach_monaten(
     eintraege: list[Eintrag], statistik: Statistik | None = None
 ) -> list[Monat]:
@@ -207,17 +257,6 @@ def bekannte_kanaele() -> set[str]:
     return {name for _, name in KANAL_NACH_KENNUNG}
 
 
-def unbekannte_kanaele(monate: list[Monat]) -> Counter:
-    """Kanal-Texte (Kennungen ohne Zuordnung) mit Zeilenzahl, z. B. B2B_NO."""
-    bekannt = bekannte_kanaele()
-    return Counter(
-        e.zeile[IDX_KANAL]
-        for m in monate
-        for e in m.zeilen
-        if e.zeile[IDX_KANAL] and e.zeile[IDX_KANAL] not in bekannt
-    )
-
-
 def _periode(jahr: int, monat: int):
     import calendar
 
@@ -235,7 +274,7 @@ def _periode(jahr: int, monat: int):
     return periode
 
 
-def lege_stammdaten_an(monate: list[Monat], kanaele_anlegen: bool) -> dict[str, int]:
+def lege_stammdaten_an(monate: list[Monat]) -> dict[str, int]:
     """Legt fehlende Artikel (Bezeichnung = Artikelnummer, EK folgt in B33) und Kanäle an."""
     from .models import Artikel, Kanal
 
@@ -252,8 +291,6 @@ def lege_stammdaten_an(monate: list[Monat], kanaele_anlegen: bool) -> dict[str, 
     kanaele = bekannte_kanaele() & {
         e.zeile[IDX_KANAL] for m in monate for e in m.zeilen
     }
-    if kanaele_anlegen:
-        kanaele |= set(unbekannte_kanaele(monate))
     kanaele.add(IMPORT_KANAL)
     neue = 0
     for name in sorted(kanaele):
@@ -326,31 +363,39 @@ def lade(
     *,
     ausfuehren: bool,
     ersetzen: bool = False,
-    kanaele_anlegen: bool = False,
     nutzer=None,
     quelle: str = "Altdaten",
 ) -> tuple[list[MonatsErgebnis], dict[str, int]]:
-    """Trockenlauf oder echtes Laden aller Monate; Monate mit unbekannten Kanälen bleiben liegen."""
+    """Trockenlauf oder echtes Laden aller Monate (ältester zuerst)."""
     if not ausfuehren:
         return [MonatsErgebnis(m, "trocken") for m in monate], {}
-    angelegt = lege_stammdaten_an(monate, kanaele_anlegen)
-    unbekannt = set(unbekannte_kanaele(monate)) if not kanaele_anlegen else set()
-    ergebnisse = []
+    angelegt = lege_stammdaten_an(monate)
+    return [
+        lade_monat(m, nutzer=nutzer, ersetzen=ersetzen, quelle=quelle) for m in monate
+    ], angelegt
+
+
+def monatsart(monate: list[Monat]) -> dict[str, str]:
+    """Hinweise je Monat: „nur Retouren“ ohne Vorgänge; „Teilmonat bis TT.MM.JJJJ“, wenn die Vorgänge
+    des letzten Monats mit Vorgängen vor dem Monatsende enden (die Datei endet mitten im Monat)."""
+    hinweise: dict[str, str] = {}
+    mit_vorgaengen = [m for m in monate if any(e.art == VORGAENGE for e in m.zeilen)]
     for m in monate:
-        fremd = sorted({e.zeile[IDX_KANAL] for e in m.zeilen} & unbekannt)
-        if fremd:
-            ergebnisse.append(
-                MonatsErgebnis(
-                    m,
-                    "uebersprungen",
-                    f"Unbekannte Kanäle: {', '.join(fremd)} (mit --kanaele-anlegen als eigene Kanäle laden).",
-                )
-            )
-            continue
-        ergebnisse.append(
-            lade_monat(m, nutzer=nutzer, ersetzen=ersetzen, quelle=quelle)
+        if m not in mit_vorgaengen:
+            hinweise[m.schluessel] = "nur Retouren"
+    if mit_vorgaengen:
+        letzter = mit_vorgaengen[-1]
+        tag = max(e.tag for e in letzter.zeilen if e.art == VORGAENGE and e.tag)
+        ende = dt.date(
+            letzter.jahr,
+            letzter.monat,
+            calendar.monthrange(letzter.jahr, letzter.monat)[1],
         )
-    return ergebnisse, angelegt
+        if tag < ende:
+            hinweise[letzter.schluessel] = (
+                f"Teilmonat bis {tag:%d.%m.%Y}, Monatsende {ende:%d.%m.}"
+            )
+    return hinweise
 
 
 def bericht(
@@ -368,8 +413,18 @@ def bericht(
     )
     ohne = sum(statistik.ohne_datum.values())
     zeilen.append(f"  Zeilen ohne lesbares Datum (nicht geladen): {ohne}")
+    if statistik.uebersprungen_kanal:
+        liste = ", ".join(
+            f"{k} {n}" for k, n in sorted(statistik.uebersprungen_kanal.items())
+        )
+        zeilen.append(
+            "  nicht B2C, wie in der Excel übersprungen: "
+            f"{sum(statistik.uebersprungen_kanal.values())} Vorgänge ({liste}), "
+            f"dazu {statistik.uebersprungen_retouren} Retouren"
+        )
     zeilen.append("")
     status_von = {e.monat.schluessel: e for e in ergebnisse or []}
+    hinweise = monatsart(monate)
     zeilen.append(
         f"{'Monat':8} {'Vorgänge':>9} {'Retouren':>9} {'Σ brutto':>13}  Status"
     )
@@ -379,6 +434,8 @@ def bericht(
         summe.update(je)
         e = status_von.get(m.schluessel)
         text = "" if e is None else e.status + (f" ({e.meldung})" if e.meldung else "")
+        if m.schluessel in hinweise:
+            text = (text + " " if text else "") + f"[{hinweise[m.schluessel]}]"
         zeilen.append(
             f"{m.schluessel:8} {je[VORGAENGE]:>9} {je[RETOUREN]:>9} {format(m.summe_brutto(), ',.2f'):>13}  {text}".rstrip()
         )

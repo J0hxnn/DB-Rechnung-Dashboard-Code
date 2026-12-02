@@ -1,6 +1,7 @@
 """Altdaten aus den Excel-Arbeitsmappen laden (T-105): python manage.py altdaten_laden DATEI [DATEI ...]
 
-Liest die Blätter „Vorgänge“ und „Retouren“, vereinigt mehrere Dateien ohne Doppelungen (die später
+Liest die Blätter „Vorgänge“ und „Retouren“, lässt wie die Excel nur B2C-Kanäle zu (B2B_* wird
+übersprungen und im Bericht gezählt), vereinigt mehrere Dateien ohne Doppelungen (die später
 genannte Datei gilt bei gleichem Schlüssel) und lädt je Kalendermonat einen Import über die normale
 Strecke. Ohne --ausfuehren ist es ein Trockenlauf: nur der Bericht, nichts wird geschrieben.
 """
@@ -29,11 +30,6 @@ class Command(BaseCommand):
             help="vorhandene Daten des Monats ersetzen",
         )
         parser.add_argument(
-            "--kanaele-anlegen",
-            action="store_true",
-            help="unbekannte Kanalkennungen (z. B. B2B_NO) als eigene Kanäle anlegen",
-        )
-        parser.add_argument(
             "--nutzer", help="Benutzername, der im Import-Protokoll steht"
         )
 
@@ -54,24 +50,18 @@ class Command(BaseCommand):
             ]
         except ValueError as exc:
             raise CommandError(str(exc)) from exc
-        monate = altdaten.nach_monaten(
+        eintraege = altdaten.ohne_unbekannte_kanaele(
             altdaten.vereinige(dateien, statistik), statistik
         )
+        monate = altdaten.nach_monaten(eintraege, statistik)
         ergebnisse, angelegt = altdaten.lade(
             monate,
             ausfuehren=opts["ausfuehren"],
             ersetzen=opts["ersetzen"],
-            kanaele_anlegen=opts["kanaele_anlegen"],
             nutzer=nutzer,
             quelle="Altdaten " + " + ".join(p.name for p in pfade),
         )
         self.stdout.write(altdaten.bericht(statistik, monate, ergebnisse))
-        unbekannt = altdaten.unbekannte_kanaele(monate)
-        if unbekannt:
-            self.stdout.write(
-                "\nUnbekannte Kanalkennungen: "
-                + ", ".join(f"{k} ({n} Zeilen)" for k, n in sorted(unbekannt.items()))
-            )
         if not opts["ausfuehren"]:
             self.stdout.write(
                 "\nTrockenlauf: nichts geschrieben. Mit --ausfuehren laden."
@@ -80,9 +70,7 @@ class Command(BaseCommand):
         self.stdout.write(
             f"\nNeu angelegt: {angelegt.get('artikel', 0)} Artikel, {angelegt.get('kanaele', 0)} Kanäle."
         )
-        fehlgeschlagen = [
-            e for e in ergebnisse if e.status in ("fehler", "uebersprungen")
-        ]
+        fehlgeschlagen = [e for e in ergebnisse if e.status == "fehler"]
         if fehlgeschlagen:
             raise CommandError(
                 f"{len(fehlgeschlagen)} Monat(e) nicht geladen, siehe Bericht."
