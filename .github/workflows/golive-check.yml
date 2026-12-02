@@ -26,7 +26,7 @@ jobs:
       ZIEL: ${{ inputs.url }}
       ERLAUBT: ${{ vars.GOLIVE_HOSTS }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Ziel gegen die Liste der erlaubten Hosts prüfen
         run: |
           host=$(python3 -c 'import os,urllib.parse as u; x=u.urlparse(os.environ["ZIEL"]); print(x.hostname or "")')

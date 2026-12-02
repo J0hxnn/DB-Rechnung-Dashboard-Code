@@ -37,7 +37,7 @@ jobs:
     env:
       DATABASE_URL: postgres://db_rechnung:ci-only@127.0.0.1:5432/db_rechnung
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
@@ -73,7 +73,7 @@ jobs:
     timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: gitleaks über die gesamte Historie
@@ -85,7 +85,7 @@ jobs:
     timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Dev-Compose starten (db + web, wartet auf Healthchecks)
         run: docker compose -f compose.dev.yml up -d --wait --wait-timeout 300
       - name: seed_demo im Container
@@ -111,7 +111,7 @@ jobs:
       PROXY_NETZ: betreiber_proxy
       PROXY_CADDY: betreiber-caddy
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: caddy validate für den Site-Block (und ein kaputter Block fällt durch)
         run: |
           docker run --rm -e DOMAIN -v "$PWD/deploy/caddy:/etc/caddy:ro" caddy:2 caddy validate --config /etc/caddy/test-proxy.Caddyfile
@@ -221,7 +221,7 @@ jobs:
       DOMAIN: localhost
       COMPOSE_PROFILES: caddy
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Proxy-Netz anlegen (die Datei verlangt es immer), bauen, ausrollen
         run: |
           docker network create proxy
@@ -274,7 +274,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Bauen und pushen
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
