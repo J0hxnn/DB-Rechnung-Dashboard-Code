@@ -1,16 +1,27 @@
-# Produktion auf dem eigenen Server mit eigenem Caddy (HTTPS automatisch, Domain per ENV).
-# Nur caddy veröffentlicht Ports (80, 443); db und web sind nur im internen Netz erreichbar.
+# Produktion auf dem Greenbomb-Server (T-025, T-079). Standard: HINTER DEM VORHANDENEN CADDY
+# (Betreibers Proxy). Dazu hängt `web` zusätzlich im externen Docker-Netz dieses Caddy
+# (Name in PROXY_NETZ); Betreibers Container bleiben unverändert, er bekommt nur den Site-Block
+# deploy/caddy/controlling.caddy. `db` und `web` haben ein eigenes Netz, `db` hat keinen Port,
+# nichts veröffentlicht einen Host-Port.
+#
+# Eigener Caddy (nur wenn kein Proxy da ist): `--profile caddy` bzw. COMPOSE_PROFILES=caddy in .env.
+#
 # Geheimnisse stehen in .env (nicht im Repo), Vorlage: .env.prod.example
 services:
   db:
     image: postgres:18
     restart: unless-stopped
+    user: postgres # kein Root; das Volume übernimmt den Besitzer aus dem Image
+    security_opt:
+      - no-new-privileges:true
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-db_rechnung}
       POSTGRES_USER: ${POSTGRES_USER:-db_rechnung}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt}
     volumes:
       - db-data:/var/lib/postgresql
+    networks:
+      - intern
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -20,6 +31,11 @@ services:
     image: ${WEB_IMAGE:-db-rechnung-web:local}
     build: .
     restart: unless-stopped
+    user: "10001:10001" # kein Root (gleicher Benutzer wie im Dockerfile)
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       db:
         condition: service_healthy
@@ -28,6 +44,15 @@ services:
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY fehlt}
       DJANGO_ALLOWED_HOSTS: ${DOMAIN:?DOMAIN fehlt}
       DJANGO_CSRF_TRUSTED_ORIGINS: https://${DOMAIN}
+      # Nur von diesen Adressen/Netzen (dem Caddy) wird X-Forwarded-For geglaubt, sonst sähe
+      # Django nur die Caddy-IP (Sperre T-032, Sicherheitslog T-042). deploy.sh setzt den Wert
+      # passend zum Proxy-Netz; der Standard gilt für den eigenen Caddy (Profil caddy).
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.254.77.10}
+    networks:
+      intern: {}
+      proxy:
+        aliases:
+          - controlling-web # unter diesem Namen erreicht der Caddy die App (reverse_proxy controlling-web:8000)
     healthcheck:
       test:
         - CMD
@@ -46,13 +71,24 @@ services:
       retries: 6
       start_period: 15s
   caddy:
+    # Nur mit Profil "caddy": eigener Caddy, falls auf dem Server kein Proxy läuft.
+    profiles: ["caddy"]
     image: caddy:2
     restart: unless-stopped
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE # Ports 80/443
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       web:
         condition: service_healthy
     environment:
       DOMAIN: ${DOMAIN:?DOMAIN fehlt}
+    networks:
+      intern:
+        ipv4_address: ${CADDY_IP:-10.254.77.10}
     ports:
       - "80:80"
       - "443:443"
@@ -61,6 +97,18 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
+networks:
+  intern:
+    # Eigenes Netz für db/web. Festes Subnetz nur, damit der eigene Caddy (Profil caddy) eine
+    # feste Adresse hat; kollidiert es auf dem Server, PROXY_SUBNET und CADDY_IP in .env ändern.
+    ipam:
+      config:
+        - subnet: ${PROXY_SUBNET:-10.254.77.0/24}
+  proxy:
+    # Das Docker-Netz des vorhandenen Caddy (muss existieren; für den eigenen Caddy einmal
+    # `docker network create ${PROXY_NETZ:-proxy}`).
+    name: ${PROXY_NETZ:-proxy}
+    external: true
 volumes:
   db-data:
   caddy-data:

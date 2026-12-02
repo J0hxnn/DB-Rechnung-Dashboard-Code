@@ -1,0 +1,26 @@
+# Site-Block für Betreibers vorhandenen Caddy (T-079). Betreiber kopiert die Datei in seinen Proxy-Ordner
+# und bindet sie ein (import /pfad/controlling.caddy), dann `caddy validate` und Reload.
+# Voraussetzung: Betreibers Caddy hängt im Docker-Netz, in dem `web` den Alias controlling-web hat
+# (PROXY_NETZ in .env der Plattform). Die Plattform ändert nichts an Betreibers Container.
+controlling.greenbomb.shop {
+	encode zstd gzip
+
+	# T-059: Größenlimit auch am Proxy, gleicher Wert wie IMPORT_MAX_UPLOAD_BYTES (20 MB).
+	request_body {
+		max_size 20MB
+	}
+
+	# T-038: Header, die der Proxy setzt oder entfernt. HSTS (ohne preload, das gehört auf die
+	# Hauptdomain); die CSP, X-Frame-Options und Cookie-Regeln setzt die App selbst.
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+		-X-Powered-By
+		defer
+	}
+
+	# Caddy setzt X-Forwarded-For/-Proto/-Host selbst; die App vertraut dem nur von diesem Proxy.
+	reverse_proxy controlling-web:8000
+}

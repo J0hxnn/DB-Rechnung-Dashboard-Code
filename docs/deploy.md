@@ -1,34 +1,51 @@
 # Deploy (T-025, T-026, T-079)
 
-## Layout
-Die Plattform läuft auf einem eigenen Server. `compose.prod.yml` enthält drei Dienste:
+## Ziel
+Der Greenbomb-Server (`server.example.org`) hat schon einen Caddy in Docker (Betreibers Ordner `/pfad/zum/proxy`) und Live-Kundendienste. Die Plattform läuft **hinter diesem Caddy** unter `controlling.greenbomb.shop`. Betreibers Container werden nicht verändert. Ziel-Ordner der Plattform: `/home/johann/projekte/controlling`.
 
-| Dienst | Aufgabe | Ports |
-|---|---|---|
-| `caddy` | `caddy:2`, HTTPS automatisch, leitet an `web:8000` | veröffentlicht **80 und 443** (443 auch UDP für HTTP/3) |
-| `web` | Django mit gunicorn und WhiteNoise | keine |
-| `db` | `postgres:18` mit Healthcheck | keine |
+## Aufbau (`compose.prod.yml`)
+| Dienst | Aufgabe | Netz | Port |
+|---|---|---|---|
+| `web` | Django, gunicorn, WhiteNoise, läuft als uid 10001 | `intern` und `proxy` (Alias `controlling-web`) | keiner |
+| `db` | `postgres:18`, läuft als `postgres`, Healthcheck | nur `intern` | keiner |
+| `caddy` | nur mit Profil `caddy`: eigener Caddy | `intern` | 80, 443 (+443/udp) |
 
-Nur Caddy veröffentlicht Ports. `web` startet erst bei gesunder DB, Caddy erst bei gesundem `web`. Alle Dienste `restart: unless-stopped`.
+- `intern` ist ein eigenes Netz für db/web. `proxy` ist das **externe** Docker-Netz von Betreibers Caddy; sein Name steht in `PROXY_NETZ` (`.env`, Standard `proxy`).
+- Es veröffentlicht kein Dienst einen Host-Port (außer dem optionalen eigenen Caddy).
+- `web` und `db` laufen ohne Root (`user:`), `web` ohne Capabilities und mit `no-new-privileges`.
 
-## Domain und Zertifikate
-Die Domain steht in `.env` als `DOMAIN` (Vorlage `.env.prod.example`) und wird für Caddy, `ALLOWED_HOSTS` und `CSRF_TRUSTED_ORIGINS` verwendet. Der Caddyfile (`Caddyfile`) enthält nur `{$DOMAIN}` und `reverse_proxy web:8000`.
-Caddys Zertifikate und Konto liegen in `/data` auf dem Volume `caddy-data`; ohne dieses Volume würde nach jedem Neustart ein neues Zertifikat angefordert (Rate-Limits der CA).
-Voraussetzung auf dem Server: DNS A/AAAA zeigt auf den Server, Firewall lässt 80 und 443 durch, kein anderer Dienst belegt die Ports.
+## Was Betreiber tun muss (einmalig)
+1. Name des Docker-Netzes seines Caddy (`docker network ls`) und den Containernamen nennen; Johann trägt sie als `PROXY_NETZ` und `PROXY_CADDY` in die `.env` der Plattform ein. An Betreibers Container selbst ändert sich nichts: `web` tritt seinem Netz bei.
+2. `deploy/caddy/controlling.caddy` in seinen Proxy-Ordner kopieren, einbinden (`import`) und `caddy validate` plus Reload. Der Block setzt `controlling.greenbomb.shop`, `reverse_proxy controlling-web:8000`, das Upload-Limit 20 MB (T-059) und die Header aus T-038 (HSTS, nosniff, Referrer-Policy, ohne Server-Header).
+3. DNS: `controlling.greenbomb.shop` zeigt auf den Server.
+
+Die CI prüft den Block mit `caddy validate`, stellt Betreibers Caddy als Container im Proxy-Netz nach und testet Ende zu Ende (Header, 413 bei über 20 MB, echte Client-IP im Sicherheitslog).
+
+## Client-IP (TRUSTED_PROXIES)
+Ohne Vorkehrung sieht Django nur die Adresse des Caddy; IP-Sperre (T-032) und Sicherheitslog (T-042) würden alle Nutzer als eine Adresse sehen. `TRUSTED_PROXIES` nimmt Adressen oder Netze (CIDR); nur von dort wird `X-Forwarded-For` geglaubt (letzter Eintrag, den der Caddy anhängt), gefälschte Einträge davor zählen nie. `deploy.sh` setzt den Wert:
+1. steht `TRUSTED_PROXIES` in `.env`, gilt er;
+2. mit `PROXY_CADDY=<Containername von Betreibers Caddy>` in `.env` nur dessen Adresse im Proxy-Netz (empfohlen, streng);
+3. sonst das ganze Subnetz des Proxy-Netzes (jeder Container darin wäre vertraut, deploy.sh weist darauf hin).
+
+Betreibers Caddy überschreibt `X-Forwarded-For` von Clients, solange er keinem vorgelagerten Proxy vertraut (Standard). Läge ein CDN davor, müsste das mit Betreiber geklärt werden.
+
+## `.env` und Ordner
+`/home/johann/projekte/controlling` enthält `compose.prod.yml`, `scripts/`, `deploy/` (Klon oder Kopie des Code-Repos) und die `.env` (Vorlage `.env.prod.example`, nie im Repo). `deploy.sh` und `rollback.sh` arbeiten in diesem Ordner (`DEPLOY_DIR` überschreibt ihn).
 
 ## Image
-Die CI baut auf `main` das Image und pusht es nach `ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>`.
-Der Server braucht einmalig `docker login ghcr.io` mit einem Token mit `read:packages`.
+Die CI baut auf `main` das Image und pusht es nach `ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>`. Der Server braucht einmalig `docker login ghcr.io` mit einem Token mit `read:packages`.
 
 ## Deploy
 `scripts/deploy.sh ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>`
 
-Schritte: 1. `pg_dump -Fc` nach `.deploy/dumps/` → 2. Image ziehen → 3. `migrate` und `stufen_anlegen` (Standardstufen DB1/DB2, idempotent; beides vor dem Start der neuen Version) → 4. `up -d --wait` → 5. Healthcheck im Container.
-Ein fehlgeschlagener Healthcheck bricht mit Exit 1 ab; die alte Version steht in `.deploy/vorher`.
+Schritte: 1. `pg_dump -Fc` nach `.deploy/dumps/` → 2. Image ziehen → 3. `migrate` und `stufen_anlegen` (vor dem Start der neuen Version) → 4. `up -d --wait` → 5. Healthcheck im Container. Ein fehlgeschlagener Healthcheck bricht mit Exit 1 ab; die alte Version steht in `.deploy/vorher`.
 
 ## Rollback
 - Ohne Migration zwischen den Versionen: `scripts/rollback.sh`
 - Nach einer Migration: `scripts/rollback.sh --restore-db` (spielt den Dump aus Schritt 1 ein, danach alte Version)
 
-## Probe
-`scripts/rollback_probe.sh` fährt Version 1 → 2 → zurück auf 1 (mit und ohne Dump) und misst die Dauer. Die CI führt sie im Job `compose-prod` bei jedem PR aus; das Protokoll hängt als Artefakt `rollback-probe-log` am Lauf. Der Job prüft außerdem, dass nur Caddy Ports veröffentlicht, HTTPS über Caddy antwortet (Domain `localhost`, internes Zertifikat) und HTTP auf HTTPS umleitet.
+## Eigener Caddy (Fallback)
+Nur falls auf einem Server kein Proxy läuft: `COMPOSE_PROFILES=caddy` in `.env`, einmal `docker network create <PROXY_NETZ>` (die Datei verlangt das Netz immer), `DOMAIN` setzen. Der Caddy veröffentlicht 80 und 443, `/data` liegt auf dem Volume `caddy-data` (sonst gäbe es nach jedem Neustart neue Zertifikate). Er hat im Netz `intern` die feste Adresse `CADDY_IP` (Standard `10.254.77.10` im Subnetz `PROXY_SUBNET`, Standard `10.254.77.0/24`); das ist zugleich `TRUSTED_PROXIES`. Der Container läuft hier mit Standardbenutzer, aber ohne Capabilities außer `NET_BIND_SERVICE`. Die CI testet auch diese Variante (Job `compose-eigener-caddy`).
+
+## Proben
+`scripts/rollback_probe.sh` fährt Version 1 → 2 → zurück auf 1 (mit und ohne Dump) und misst die Dauer; die CI führt sie bei jedem PR aus (Artefakt `rollback-probe-log`).

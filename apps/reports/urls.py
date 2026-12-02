@@ -9,6 +9,11 @@ urlpatterns = [
         name="schluesselvergleich",
     ),
     path(
+        "auswertung/produkte/<int:artikel_id>/ads/",
+        views.produkt_ads,
+        name="produkt_ads",
+    ),
+    path(
         "auswertung/positionen/",
         views.drilldown_positionen,
         name="drilldown_positionen",
