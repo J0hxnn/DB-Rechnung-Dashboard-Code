@@ -1,0 +1,9 @@
+# Nur für die CI: so nachgestellt wie Betreibers Caddy (eigener Container im Proxy-Netz, importiert den
+# Site-Block). local_certs: interne CA statt ACME, damit die echte Domain im Test ohne Internet geht.
+{
+	local_certs
+	skip_install_trust
+	admin off
+}
+
+import /etc/caddy/controlling.caddy

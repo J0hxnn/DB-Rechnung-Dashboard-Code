@@ -1,17 +1,17 @@
 #!/bin/sh
 # Deploy (T-026): DB-Dump -> neues Image ziehen -> migrate -> stufen_anlegen -> Start -> Healthcheck.
 # Aufruf: scripts/deploy.sh <image>   z. B. ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>
+# Läuft im Zielordner (Standard /home/johann/projekte/controlling, DEPLOY_DIR überschreibt):
+# dort liegen compose.prod.yml, .env (Geheimnisse, siehe .env.prod.example) und .deploy/.
 # Umgebung: COMPOSE_FILE (Standard compose.prod.yml), STATE_DIR (Standard .deploy),
 #           PULL=0 überspringt `docker compose pull` (lokal gebaute Images, CI-Probe).
-# Die .env mit den Geheimnissen liegt neben compose.prod.yml (siehe .env.prod.example).
 set -eu
+. "$(dirname "$0")/lib_deploy.sh"
 
 [ $# -eq 1 ] || { echo "Aufruf: $0 <image>" >&2; exit 2; }
 NEU="$1"
-COMPOSE_FILE="${COMPOSE_FILE:-compose.prod.yml}"
-STATE_DIR="${STATE_DIR:-.deploy}"
 PULL="${PULL:-1}"
-dc() { docker compose -f "$COMPOSE_FILE" "$@"; }
+setze_trusted_proxies
 
 mkdir -p "$STATE_DIR/dumps"
 START=$(date +%s)
