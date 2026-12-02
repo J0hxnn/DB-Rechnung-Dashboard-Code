@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -128,3 +129,14 @@ MAILERS = {
         "BACKEND": "django.core.mail.backends.console.EmailBackend",
     },
 }
+
+
+# Datenschutzseite (T-093). Werte per Umgebungsvariable; die Standardwerte sind Platzhalter.
+IMPRESSUM_URL = os.environ.get(
+    "IMPRESSUM_URL", "#"
+)  # OFFEN (Johann): URL des Firmen-Impressums
+DATENSCHUTZ_VERANTWORTLICHER = os.environ.get(
+    "DATENSCHUTZ_VERANTWORTLICHER", "Liebegott GbR [Anschrift und Kontakt ergänzen]"
+)
+DATENSCHUTZ_STANDORT_TEXT = os.environ.get("DATENSCHUTZ_STANDORT_TEXT", "")
+LOG_AUFBEWAHRUNG_TAGE = int(os.environ.get("LOG_AUFBEWAHRUNG_TAGE", "14"))
