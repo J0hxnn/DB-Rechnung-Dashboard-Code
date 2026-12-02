@@ -300,3 +300,34 @@ class ImportTest(TestCase):
         self.assertEqual(
             (services.art_des_imports(imp), imp.zeilen_ok), ("artikelstamm", 1)
         )
+
+    def test_artikelstamm_und_bestellimport_im_selben_monat_und_kanal_stoeren_sich_nicht(
+        self,
+    ):
+        stamm = self.starte(zeile("000027_0296_C0033", 3.61))
+        services.uebernehme(stamm)
+        csv = "Bestellnummer;Belegdatum;Artikelnummer;Betrag;Basis\nB-1;05.01.2026;000027_0296_C0033;10,00;netto\n"
+        imp = services.starte_import(
+            io.BytesIO(csv.encode()), "b.csv", self.jan, self.kanal, self.nutzer
+        )
+        self.assertEqual(list(services.bisherige_importe(imp)), [])
+        self.assertEqual(services.konflikte(imp)["bisherige"], [])
+        services.uebernehme(
+            imp
+        )  # ohne „ersetzen/hinzufügen“, der Artikelstamm zählt nicht als Bestandsdaten
+        zweiter = services.starte_import(
+            io.BytesIO(csv.replace("B-1", "B-2").encode()),
+            "b2.csv",
+            self.jan,
+            self.kanal,
+            self.nutzer,
+        )
+        self.assertEqual(
+            list(services.bisherige_importe(zweiter)), [imp]
+        )  # nur gleichartige
+        services.uebernehme(zweiter, services.ERSETZEN)
+        stamm.refresh_from_db()
+        self.assertEqual(
+            stamm.status, Import.Status.UEBERNOMMEN
+        )  # nicht zurückgenommen
+        self.assertEqual(StilEinstandspreis.objects.count(), 1)
