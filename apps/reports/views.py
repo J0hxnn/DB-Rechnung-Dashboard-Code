@@ -4,12 +4,15 @@ from decimal import Decimal
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods
 
 from apps.imports.models import Periode
 from calc.stufen import StufenFehler
 
 from .auswertung import db_je_artikel, db_je_kanal
+from .forms import PlanUploadForm
 from .kennzahlen import kennzahlen_der_periode
+from .plan_import import lese_plan, uebernimm_plan
 from .verlauf import db_kanaele, monatsverlauf
 
 
@@ -96,3 +99,19 @@ def diagramme(request):
             ]
             kontext["kanal_zeilen"] = list(zip(kanal_namen, kanal_db, strict=True))
     return render(request, "reports/diagramme.html", kontext)
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def plan_hochladen(request):
+    form = PlanUploadForm(request.POST or None, request.FILES or None)
+    kontext: dict[str, object] = {"form": form}
+    if request.method == "POST" and form.is_valid():
+        datei = form.cleaned_data["datei"]
+        zeilen, fehler = lese_plan(datei, datei.name)
+        if fehler:
+            kontext["fehler"] = fehler  # alles oder nichts: nichts wurde übernommen
+        else:
+            kontext["ergebnis"] = uebernimm_plan(zeilen, request.user)
+    return render(request, "reports/plan.html", kontext)
