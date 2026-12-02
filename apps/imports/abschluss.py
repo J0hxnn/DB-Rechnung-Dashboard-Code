@@ -18,6 +18,7 @@ Wirkung von Stammdaten (festgelegt):
 """
 
 import importlib
+from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -139,6 +140,24 @@ def berechne_stand(periode: Periode) -> dict[str, Any]:
     }
 
 
+# Zusätzliche Bedingungen für den Abschluss (z. B. Ads-Abstimmung, T-115). Jede Prüfung bekommt
+# die Periode und gibt Fehlermeldungen zurück; eine leere Liste heißt „in Ordnung“. Andere Apps
+# melden ihre Prüfung in `AppConfig.ready()` an, damit imports sie nicht kennen muss.
+Abschlusspruefung = Callable[[Periode], list[str]]
+_PRUEFUNGEN: list[Abschlusspruefung] = []
+
+
+def registriere_pruefung(pruefung: Abschlusspruefung) -> None:
+    """Meldet eine Abschlussprüfung an (mehrfaches Anmelden derselben Funktion zählt einmal)."""
+    if pruefung not in _PRUEFUNGEN:
+        _PRUEFUNGEN.append(pruefung)
+
+
+def abschlusshindernisse(periode: Periode) -> list[str]:
+    """Alle Meldungen der angemeldeten Prüfungen (leer = Abschluss erlaubt)."""
+    return [meldung for pruefung in _PRUEFUNGEN for meldung in pruefung(periode)]
+
+
 @transaction.atomic
 def abschliessen(periode: Periode, nutzer: Any = None) -> Periodenabschluss:
     """Schließt die Periode ab und speichert den Stand."""
@@ -148,6 +167,9 @@ def abschliessen(periode: Periode, nutzer: Any = None) -> Periodenabschluss:
         raise AbschlussFehler(
             "Es gibt noch Importe in der Vorschau; übernehmen oder verwerfen"
         )
+    hindernisse = abschlusshindernisse(periode)
+    if hindernisse:
+        raise AbschlussFehler("Abschluss nicht möglich: " + " ".join(hindernisse))
     stand = berechne_stand(
         periode
     )  # StufenFehler, wenn die Stufenzuordnung unvollständig ist

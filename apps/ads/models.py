@@ -6,6 +6,7 @@ FloatField; Kosten stehen netto da. Jede Zeile verweist auf den Importlauf, aus 
 sie stammt (Rücknahme und Nachvollziehbarkeit wie bei Datenzeile).
 """
 
+from django.conf import settings
 from django.db import models
 
 from apps.imports.models import (
@@ -15,6 +16,7 @@ from apps.imports.models import (
     Artikelgruppe,
     Import,
     Kanal,
+    Periode,
 )
 
 
@@ -231,3 +233,41 @@ class Verteilschluessel(models.Model):
 
     def __str__(self) -> str:
         return f"{self.topf} ab {self.gueltig_ab}: {self.schluessel_anzeige}"
+
+
+class FirmenebenenBuchung(models.Model):
+    """Eine Kampagne ist in einer Periode bewusst auf Firmenebene gebucht (T-115).
+
+    Ads ohne Produkt-ID und ohne Kostentopf zählen sonst als „nicht zugeordnet“ und verhindern den
+    Monatsabschluss. Diese Entscheidung (mit Begründung, wer, wann) nimmt sie davon aus.
+    """
+
+    periode = models.ForeignKey(
+        Periode, on_delete=models.PROTECT, related_name="ads_firmenebene"
+    )
+    plattform = models.CharField(max_length=50)
+    konto = models.CharField(max_length=100)
+    kampagne = models.CharField(max_length=255)
+    begruendung = models.TextField()
+    nutzer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    nutzer_name = models.CharField(max_length=150, blank=True, default="")
+    zeitpunkt = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Firmenebenen-Buchung"
+        verbose_name_plural = "Firmenebenen-Buchungen"
+        constraints = (
+            models.UniqueConstraint(
+                fields=["periode", "plattform", "konto", "kampagne"],
+                name="firmenebene_je_periode_kampagne",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.periode} {self.plattform}/{self.kampagne} → Firmenebene"
