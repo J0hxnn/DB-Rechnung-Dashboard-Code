@@ -1,12 +1,20 @@
-"""Item-/Produkt-ID → SKU (T-111): Zuordnung lesen, setzen und offene IDs finden."""
+"""Item-/Produkt-ID → SKU (T-111, T-127): Zuordnung lesen, setzen und offene IDs finden.
+
+`sku_liste(plattform, marktplatz_id)` ist die EINE Stelle, die zu einer Marktplatz-ID ihre SKUs
+liefert: Otto liefert je Artikelnummer mehrere SKUs (Modell ItemSkus aus dem Otto-Import), About
+You je Product-ID eine SKU (ItemZuordnung, T-111). Ein Eintrag in ItemSkus hat Vorrang. Eine leere
+Liste heißt „nicht gemappt“ und steht in der Fehlerliste (`nicht_zugeordnet`).
+"""
 
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Any
 
 from django.db.models import Count, Max, Min, Sum
 
 from apps.imports.models import Artikel
 
+from . import models
 from .models import AdsKostensatz, ItemZuordnung
 
 
@@ -22,8 +30,42 @@ class OffenesItem:
     kosten: Decimal
 
 
+def _skus_aus_wert(wert: Any) -> list[str]:
+    """SKUs aus einem Text (kommagetrennt, wie Otto sie liefert) oder einer Liste."""
+    teile = wert.split(",") if isinstance(wert, str) else list(wert or [])
+    return sorted({str(t).strip() for t in teile if str(t).strip()})
+
+
+def _itemskus() -> dict[tuple[str, str], list[str]]:
+    """{(Plattform, Marktplatz-ID): SKUs} aus ItemSkus, falls das Modell (Otto-Import) existiert."""
+    modell = getattr(models, "ItemSkus", None)
+    if modell is None:
+        return {}
+    ergebnis: dict[tuple[str, str], list[str]] = {}
+    for eintrag in modell.objects.all():
+        skus = _skus_aus_wert(getattr(eintrag, "skus", ""))
+        if skus:
+            ergebnis[(eintrag.plattform, eintrag.marktplatz_id)] = skus
+    return ergebnis
+
+
+def sku_liste(plattform: str, marktplatz_id: str) -> list[str]:
+    """SKUs zu einer Marktplatz-ID (sortiert, ohne Duplikate); [] = nicht gemappt."""
+    plattform, marktplatz_id = plattform.strip(), marktplatz_id.strip()
+    modell = getattr(models, "ItemSkus", None)
+    if modell is not None:
+        eintrag = modell.objects.filter(
+            plattform=plattform, marktplatz_id=marktplatz_id
+        ).first()
+        skus = _skus_aus_wert(getattr(eintrag, "skus", "")) if eintrag else []
+        if skus:
+            return skus
+    artikel = artikel_fuer(plattform, marktplatz_id)
+    return [artikel.artikelnummer] if artikel else []
+
+
 def zuordnungen_dict() -> dict[tuple[str, str], str]:
-    """{(Plattform, Item-ID): SKU} aller Zuordnungen."""
+    """{(Plattform, Item-ID): SKU} aller Zuordnungen (ItemZuordnung, je ID genau eine SKU)."""
     return {
         (z.plattform, z.item_id): z.artikel.artikelnummer
         for z in ItemZuordnung.objects.select_related("artikel")
@@ -59,7 +101,7 @@ def setze_zuordnung(plattform: str, item_id: str, sku: str) -> ItemZuordnung:
 
 def nicht_zugeordnet() -> list[OffenesItem]:
     """Item-IDs übernommener Kostensätze ohne Zuordnung (Fehlerliste), nach Kosten absteigend."""
-    bekannt = set(zuordnungen_dict())
+    bekannt = set(zuordnungen_dict()) | set(_itemskus())
     gruppen = (
         AdsKostensatz.objects.exclude(item_id="")
         .values("plattform", "item_id")
