@@ -20,6 +20,7 @@ from calc import produktkennzahlen as pk
 from calc.ads_verteilung import (
     Ausgabe,
     Db2Abstimmung,
+    Schluessel,
     Verkauf,
     pruefe_db2,
     verteile_ads,
@@ -135,8 +136,15 @@ class Db2Ergebnis:
         )
 
 
-def db2_je_produkt(periode: Periode, kanal: Kanal | None = None) -> Db2Ergebnis:
-    """DB1 je Artikel (Erlöse − variable Kosten) und Ads je Produkt, DB2 aus calc/."""
+def db2_je_produkt(
+    periode: Periode,
+    kanal: Kanal | None = None,
+    vorgabe: Schluessel | None = None,
+) -> Db2Ergebnis:
+    """DB1 je Artikel (Erlöse − variable Kosten) und Ads je Produkt, DB2 aus calc/.
+
+    Mit `vorgabe` (T-124, Schlüsselvergleich) gilt dieser Verteilschlüssel für alle Kostentöpfe
+    statt der konfigurierten; sonst die je Topf gültigen Schlüssel."""
     pruefe_periode(periode)
     erloese: dict[tuple[int, str], Decimal] = {}
     kosten: dict[tuple[int, str], Decimal] = {}
@@ -182,7 +190,11 @@ def db2_je_produkt(periode: Periode, kanal: Kanal | None = None) -> Db2Ergebnis:
             for a in ausgaben
             if a.topf and a.topf.art == "kanal" and a.topf.name == kanal.name
         ]
-    verteilung = verteile_ads(verkaeufe, ausgaben, schluessel_je_topf(periode.ende))
+    if vorgabe is None:
+        schluessel_map = schluessel_je_topf(periode.ende)
+    else:
+        schluessel_map = {a.topf: vorgabe for a in ausgaben if a.topf is not None}
+    verteilung = verteile_ads(verkaeufe, ausgaben, schluessel_map)
 
     fehlende = [int(k) for k in verteilung.artikel if int(k) not in artikel]
     for a in Artikel.objects.filter(pk__in=fehlende):
