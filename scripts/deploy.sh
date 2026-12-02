@@ -1,5 +1,5 @@
 #!/bin/sh
-# Deploy (T-026): DB-Dump -> neues Image ziehen -> migrate -> Start -> Healthcheck.
+# Deploy (T-026): DB-Dump -> neues Image ziehen -> migrate -> stufen_anlegen -> Start -> Healthcheck.
 # Aufruf: scripts/deploy.sh <image>   z. B. ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>
 # Umgebung: COMPOSE_FILE (Standard compose.prod.yml), STATE_DIR (Standard .deploy),
 #           PULL=0 überspringt `docker compose pull` (lokal gebaute Images, CI-Probe).
@@ -40,10 +40,12 @@ else
   echo "== 2/5 Pull übersprungen (PULL=0)"
 fi
 
-# 3. DB starten, migrate VOR dem Start der neuen Version
+# 3. DB starten, migrate und stufen_anlegen VOR dem Start der neuen Version
 echo "== 3/5 migrate"
 dc up -d --wait db
 dc run --rm --no-deps web python manage.py migrate --noinput
+# Standardstufen DB1/DB2 samt Kostenarten sicherstellen (idempotent, T-108)
+dc run --rm --no-deps web python manage.py stufen_anlegen
 
 # 4. Start (web, danach caddy)
 echo "== 4/5 Start (wartet auf Healthcheck)"

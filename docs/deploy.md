@@ -23,7 +23,7 @@ Der Server braucht einmalig `docker login ghcr.io` mit einem Token mit `read:pac
 ## Deploy
 `scripts/deploy.sh ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>`
 
-Schritte: 1. `pg_dump -Fc` nach `.deploy/dumps/` → 2. Image ziehen → 3. `migrate` (vor dem Start der neuen Version) → 4. `up -d --wait` → 5. Healthcheck im Container.
+Schritte: 1. `pg_dump -Fc` nach `.deploy/dumps/` → 2. Image ziehen → 3. `migrate` und `stufen_anlegen` (Standardstufen DB1/DB2, idempotent; beides vor dem Start der neuen Version) → 4. `up -d --wait` → 5. Healthcheck im Container.
 Ein fehlgeschlagener Healthcheck bricht mit Exit 1 ab; die alte Version steht in `.deploy/vorher`.
 
 ## Rollback

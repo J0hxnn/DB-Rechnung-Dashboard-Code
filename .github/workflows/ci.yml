@@ -87,6 +87,16 @@ jobs:
           docker compose -f compose.prod.yml up -d --wait --wait-timeout 180
       - name: migrate im Container
         run: docker compose -f compose.prod.yml exec -T web python manage.py migrate --noinput
+      - name: stufen_anlegen ist idempotent (zweimal laufen lassen, nichts doppelt)
+        run: |
+          dc="docker compose -f compose.prod.yml exec -T web python manage.py"
+          $dc stufen_anlegen | tee erster.txt
+          grep -q "Stufe angelegt" erster.txt
+          $dc stufen_anlegen | tee zweiter.txt
+          if grep -q "angelegt" zweiter.txt; then echo "zweiter Lauf hat etwas angelegt" >&2; exit 1; fi
+          anzahl=$($dc shell -c "from apps.imports.models import Stufe, Kostenart; print(Stufe.objects.count(), Kostenart.objects.count())" | tail -1)
+          echo "Stufen/Kostenarten: $anzahl"
+          test "$anzahl" = "$(grep -c 'Stufe angelegt' erster.txt) $(grep -c 'Kostenart angelegt' erster.txt)"
       - name: Nur Caddy veröffentlicht Ports (80, 443), Neustart-Regel, Healthchecks
         run: |
           docker compose -f compose.prod.yml config --format json > cfg.json
