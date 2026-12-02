@@ -5,7 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
 from . import services
 from .forms import ImportForm
@@ -17,6 +17,7 @@ STATUS_FILTER = ("ok", "warnung", "fehler")
 
 
 @login_required
+@require_http_methods(["GET", "POST"])
 def hochladen(request):
     form = ImportForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
@@ -39,6 +40,7 @@ def _betrag(zeile):
 
 
 @login_required
+@require_http_methods(["GET"])
 def vorschau(request, pk):
     imp = get_object_or_404(Import, pk=pk)
     status = request.GET.get("status", "")
@@ -84,6 +86,7 @@ def uebernehmen(request, pk):
 
 
 @login_required
+@require_http_methods(["GET"])
 def fehlerliste(request, pk):
     imp = get_object_or_404(Import, pk=pk)
     antwort = HttpResponse(

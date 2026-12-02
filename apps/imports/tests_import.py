@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from openpyxl import load_workbook
 
@@ -276,3 +276,90 @@ class GespeicherteZuordnung(ImportTestBasis):
         services.neu_pruefen(imp)  # gespeicherte Zuordnung bleibt
         imp.refresh_from_db()
         self.assertGreaterEqual(imp.zeilen_fehler, 1)
+
+
+class Csrf(ImportTestBasis):
+    """Zustandsändernde Views: POST nur mit CSRF-Token und eigenem Origin (T-036)."""
+
+    def setUp(self):
+        self.c = Client(enforce_csrf_checks=True)
+        self.c.force_login(self.nutzer)
+        # Token-Cookie über eine GET-Seite holen
+        self.c.get(reverse("imports:hochladen"))
+        self.token = self.c.cookies["csrftoken"].value
+
+    def upload_daten(self, **extra):
+        return {
+            "datei": SimpleUploadedFile("export.csv", CSV.encode()),
+            "jahr": 2026,
+            "monat": 3,
+            "kanal": self.kanal.pk,
+            **extra,
+        }
+
+    def test_upload_ohne_token_403(self):
+        r = self.c.post(reverse("imports:hochladen"), self.upload_daten())
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(Import.objects.count(), 0)
+
+    def test_upload_mit_token_ok(self):
+        r = self.c.post(
+            reverse("imports:hochladen"),
+            self.upload_daten(csrfmiddlewaretoken=self.token),
+        )
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(Import.objects.count(), 1)
+
+    def test_upload_fremder_origin_trotz_token_403(self):
+        r = self.c.post(
+            reverse("imports:hochladen"),
+            self.upload_daten(csrfmiddlewaretoken=self.token),
+            headers={"origin": "https://fremd.example"},
+        )
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(Import.objects.count(), 0)
+
+    def test_uebernehmen_ohne_token_403(self):
+        imp = self.starte()
+        r = self.c.post(reverse("imports:uebernehmen", args=[imp.pk]))
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(Datenzeile.objects.count(), 0)
+
+    def test_uebernehmen_fremder_origin_trotz_token_403(self):
+        imp = self.starte()
+        r = self.c.post(
+            reverse("imports:uebernehmen", args=[imp.pk]),
+            {"csrfmiddlewaretoken": self.token},
+            headers={"origin": "https://fremd.example"},
+        )
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(Datenzeile.objects.count(), 0)
+
+    def test_uebernehmen_mit_token_ok(self):
+        imp = self.starte()
+        r = self.c.post(
+            reverse("imports:uebernehmen", args=[imp.pk]),
+            {"csrfmiddlewaretoken": self.token},
+        )
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(Datenzeile.objects.count(), 2)
+
+    def test_get_aendert_nichts(self):
+        imp = self.starte()
+        self.assertEqual(
+            self.c.get(reverse("imports:uebernehmen", args=[imp.pk])).status_code, 405
+        )
+        self.c.get(reverse("imports:hochladen"))
+        self.c.get(reverse("imports:vorschau", args=[imp.pk]))
+        self.assertEqual(Datenzeile.objects.count(), 0)
+        self.assertEqual(Import.objects.count(), 1)
+
+    def test_andere_methoden_abgelehnt(self):
+        imp = self.starte()
+        for url in (
+            reverse("imports:vorschau", args=[imp.pk]),
+            reverse("imports:fehlerliste", args=[imp.pk]),
+        ):
+            self.assertEqual(
+                self.c.post(url, {"csrfmiddlewaretoken": self.token}).status_code, 405
+            )
