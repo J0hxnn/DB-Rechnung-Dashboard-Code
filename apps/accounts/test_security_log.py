@@ -13,7 +13,7 @@ class SicherheitsProtokollTests(TestCase):
 
     def test_login_erfolg_und_logout(self):
         with self._log() as cm:
-            self.client.login(username="anna", password="geheim-123")
+            self.client.force_login(self.user)
             self.client.logout()
         text = "\n".join(cm.output)
         self.assertIn("ereignis=login_erfolgreich", text)
@@ -21,7 +21,10 @@ class SicherheitsProtokollTests(TestCase):
 
     def test_login_fehlgeschlagen_ohne_passwort(self):
         with self._log() as cm:
-            self.client.login(username="anna", password="falsch-GEHEIM-999")
+            # echter Anmeldeversuch über die Anmeldeseite (axes braucht die Anfrage)
+            self.client.post(
+                "/login/", {"username": "anna", "password": "falsch-GEHEIM-999"}
+            )
         text = "\n".join(cm.output)
         self.assertIn("ereignis=login_fehlgeschlagen", text)
         self.assertIn("anna", text)
@@ -56,7 +59,7 @@ class SicherheitsProtokollTests(TestCase):
         self.assertIn("ereignis=csrf_fehler", text)
 
     def test_session_id_nie_im_log(self):
-        self.client.login(username="anna", password="geheim-123")
+        self.client.force_login(self.user)
         sid = self.client.cookies["sessionid"].value
         with self._log() as cm:
             self.client.logout()
