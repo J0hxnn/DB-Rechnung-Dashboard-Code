@@ -4,7 +4,7 @@
 set -e
 MIN=95
 MAX_SEKUNDEN=5
-TESTS="tests.test_rundung tests.test_netto tests.test_formeln tests.test_calc_rein tests.test_zeit tests.test_stufen tests.test_abstimmung"
+TESTS="tests.test_rundung tests.test_netto tests.test_formeln tests.test_calc_rein tests.test_zeit tests.test_stufen tests.test_abstimmung tests.test_fixkosten"
 COV="uv run --with coverage==7.14.0 coverage"
 
 $COV run --branch --source=calc manage.py test $TESTS
