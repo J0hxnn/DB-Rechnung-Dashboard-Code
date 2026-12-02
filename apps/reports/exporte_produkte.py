@@ -46,6 +46,8 @@ def produkte_xlsx(
                 z.roas if z.conversion_wert is not None else None,
                 ergebnis.ads_verfuegbar,
             ),
+            z.plattform_umsatz,
+            _faktor(z.plattform_roas, True),
             z.schluessel_text,
         )
 
@@ -63,6 +65,8 @@ def produkte_xlsx(
             Spalte("POAS", "zahl"),
             Spalte("Break-even-ROAS", "zahl"),
             Spalte("ROAS", "zahl"),
+            Spalte("Plattform-Umsatz (Info)", "geld"),
+            Spalte("Plattform-ROAS (Info)", "zahl"),
             Spalte("Verteilschlüssel"),
         ],
         [zeile(z) for z in zeilen] + [zeile(ergebnis.summe())],

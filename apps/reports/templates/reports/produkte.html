@@ -38,6 +38,7 @@
         {% else %}<a href="?periode={{ periode }}{% if kanal %}&amp;kanal={{ kanal.pk }}{% endif %}&amp;sort={{ schluessel }}&amp;richtung={% if schluessel == sortierung and absteigend %}auf{% else %}ab{% endif %}">{{ titel }}</a>{% endif %}
       </th>
       {% endfor %}
+      <th scope="col" title="Von der Plattform gemeldet, nicht verrechnet">Plattform-ROAS (Info)</th>
       <th scope="col">Verteilschlüssel</th>
     </tr></thead>
     <tbody>
@@ -50,11 +51,12 @@
         {% if ergebnis.ads_verfuegbar %}
         <td>{{ z.tacos|prozent }}</td><td>{{ z.poas|faktor }}</td><td>{{ z.break_even_roas|faktor }}</td>
         <td>{% if z.conversion_wert is None %}–{% else %}{{ z.roas|faktor }}{% endif %}</td>
-        {% else %}<td>–</td><td>–</td><td>–</td><td>–</td>{% endif %}
+        <td class="info">{{ z.plattform_roas|faktor }}</td>
+        {% else %}<td>–</td><td>–</td><td>–</td><td>–</td><td class="info">–</td>{% endif %}
         <td>{{ z.schluessel_text }}</td>
       </tr>
     {% empty %}
-      <tr><td colspan="13" class="leer">Keine Produktdaten in dieser Auswahl.</td></tr>
+      <tr><td colspan="14" class="leer">Keine Produktdaten in dieser Auswahl.</td></tr>
     {% endfor %}
     </tbody>
     <tfoot><tr>
@@ -63,7 +65,7 @@
       <td>{{ summe.ads_direkt|euro }}</td><td>{{ summe.ads_geschluesselt|euro }}</td>
       <td>{{ summe.db2|euro }}</td><td>{{ summe.db2_marge|prozent }}</td>
       {% if ergebnis.ads_verfuegbar %}<td>{{ summe.tacos|prozent }}</td><td>{{ summe.poas|faktor }}</td><td>{{ summe.break_even_roas|faktor }}</td><td>–</td>
-      {% else %}<td>–</td><td>–</td><td>–</td><td>–</td>{% endif %}<td></td>
+      {% else %}<td>–</td><td>–</td><td>–</td><td>–</td>{% endif %}<td class="info">–</td><td></td>
     </tr></tfoot>
   </table>
   </div></div>

@@ -202,6 +202,8 @@ class ProdukteExcelTest(TestCase):
                 "POAS",
                 "Break-even-ROAS",
                 "ROAS",
+                "Plattform-Umsatz (Info)",
+                "Plattform-ROAS (Info)",
                 "Verteilschlüssel",
             ],
         )
@@ -210,7 +212,7 @@ class ProdukteExcelTest(TestCase):
         )  # DB2 absteigend wie die Seite
         self.assertEqual([D(str(z[6])) for z in t[1:-1]], [D("110"), D("-30")])
         self.assertEqual(D(str(t[1][3])), D("73.33"))
-        self.assertEqual(t[1][12], "direkt")
+        self.assertEqual(t[1][14], "direkt")
         summe = t[-1]
         self.assertEqual(summe[0], "Summe")
         self.assertEqual(
