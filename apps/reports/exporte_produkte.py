@@ -30,12 +30,12 @@ def _schluessel(z: Db2Zeile) -> str:
     return z.schluessel_text + (" (verschleiert Verluste)" if z.verschleiert else "")
 
 
-def _hinweise(ergebnis: Db2Ergebnis) -> list[tuple[object, ...]]:
+def _hinweise(ergebnis: Db2Ergebnis, spaltenzahl: int) -> list[tuple[object, ...]]:
     """Warnungen und Abstimmung unter der Tabelle: Der Export trägt die Hinweise der Verteilung mit."""
     texte = [f"Hinweis: {w}" for w in ergebnis.warnungen]
     if ergebnis.abstimmung is not None:
         texte.append(f"Abstimmung: {ergebnis.abstimmung.meldung}")
-    return [(t, *([None] * 12)) for t in texte]
+    return [(t, *([None] * (spaltenzahl - 1))) for t in texte]
 
 
 def produkte_xlsx(
@@ -61,25 +61,32 @@ def produkte_xlsx(
                 z.roas if z.conversion_wert is not None else None,
                 ergebnis.ads_verfuegbar,
             ),
+            z.plattform_umsatz,
+            _faktor(z.plattform_roas, True),
             _schluessel(z),
         )
 
+    spalten = [
+        Spalte("Produkt"),
+        Spalte("Nettoumsatz", "geld"),
+        Spalte("DB1", "geld"),
+        Spalte("DB1-Marge in %", "zahl"),
+        Spalte("Ads direkt", "geld"),
+        Spalte("Ads geschlüsselt", "geld"),
+        Spalte("DB2 (nach Ads)", "geld"),
+        Spalte("DB2-Marge in %", "zahl"),
+        Spalte("TACoS in %", "zahl"),
+        Spalte("POAS", "zahl"),
+        Spalte("Break-even-ROAS", "zahl"),
+        Spalte("ROAS", "zahl"),
+        Spalte("Plattform-Umsatz (Info)", "geld"),
+        Spalte("Plattform-ROAS (Info)", "zahl"),
+        Spalte("Verteilschlüssel"),
+    ]
     return tabelle_zu_xlsx(
-        [
-            Spalte("Produkt"),
-            Spalte("Nettoumsatz", "geld"),
-            Spalte("DB1", "geld"),
-            Spalte("DB1-Marge in %", "zahl"),
-            Spalte("Ads direkt", "geld"),
-            Spalte("Ads geschlüsselt", "geld"),
-            Spalte("DB2 (nach Ads)", "geld"),
-            Spalte("DB2-Marge in %", "zahl"),
-            Spalte("TACoS in %", "zahl"),
-            Spalte("POAS", "zahl"),
-            Spalte("Break-even-ROAS", "zahl"),
-            Spalte("ROAS", "zahl"),
-            Spalte("Verteilschlüssel"),
-        ],
-        [zeile(z) for z in zeilen] + [zeile(ergebnis.summe())] + _hinweise(ergebnis),
+        spalten,
+        [zeile(z) for z in zeilen]
+        + [zeile(ergebnis.summe())]
+        + _hinweise(ergebnis, len(spalten)),
         blattname=blattname,
     )

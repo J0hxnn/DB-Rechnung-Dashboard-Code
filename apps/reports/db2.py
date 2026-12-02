@@ -47,6 +47,10 @@ class Db2Zeile:
     conversion_wert: Decimal | None = (
         None  # für ROAS, None ohne Conversion-Werte im Import
     )
+    # Von der Plattform gemeldet (Otto „Umsatz“/„ROAS“, AY „Ad GMV“/„ROAS (€)“): nur Information
+    # neben den eigenen Kennzahlen, fließt in keine Rechnung ein (T-119).
+    plattform_umsatz: Decimal | None = None
+    plattform_roas: Decimal | None = None
 
     @property
     def ist_versand(self) -> bool:
@@ -194,6 +198,8 @@ def db2_je_produkt(periode: Periode, kanal: Kanal | None = None) -> Db2Ergebnis:
             v.ads_geschluesselt,
             ", ".join(v.schluessel),
             ads.conversion.get(k),
+            ads.plattform[k].umsatz if k in ads.plattform else None,
+            ads.plattform[k].roas if k in ads.plattform else None,
         )
         for k, v in verteilung.artikel.items()
     ]
