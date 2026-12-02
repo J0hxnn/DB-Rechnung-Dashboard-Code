@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titel %}Ads auf Firmenebene buchen · Controlling{% endblock %}
+{% block inhalt %}
+<link rel="stylesheet" href="{% static 'import.css' %}">
+<section class="band"><div class="spalte">
+  {% include "imports/_nachrichten.html" %}
+  <div class="kopf-block">
+    <span class="marke">Ads · Monatsabschluss</span>
+    <h1>Ads auf Firmenebene buchen</h1>
+    <p class="lead">Kosten einer Kampagne ohne Produkt-ID und ohne Kostentopf zählen als „nicht zugeordnet“ und verhindern den Monatsabschluss. Mit Begründung lässt sich eine Kampagne je Monat bewusst auf Firmenebene buchen. Wer und wann werden festgehalten, jede Änderung steht im Änderungsprotokoll.</p>
+    <form class="periode" method="get">
+      <label for="periode">Periode</label>
+      <select name="periode" id="periode">
+        {% for p in perioden %}<option value="{{ p }}"{% if p == periode %} selected{% endif %}>{{ p }}</option>{% endfor %}
+      </select>
+      <button class="knopf" type="submit">Anzeigen</button>
+    </form>
+  </div>
+  <p class="aktionen">
+    <a class="knopf" href="{% url 'ads:items' %}">Item-Zuordnung</a>
+    <a class="knopf" href="{% url 'perioden' %}">Monatsabschluss</a>
+  </p>
+  {% if not periode %}<p class="leer">Noch keine Periode mit Daten.</p>{% else %}
+  {% if not offen %}<p class="hinweis">Die Periode {{ periode }} ist abgeschlossen; Buchungen lassen sich erst nach dem Wiederöffnen ändern.</p>{% endif %}
+
+  <div class="panel"><h2>Nicht zugeordnete Kampagnen in {{ periode }}</h2>
+  {% if kampagnen %}
+    <div class="huelle"><table>
+      <thead><tr><th class="links">Plattform</th><th class="links">Konto</th><th class="links">Kampagne</th><th>Kostensätze</th><th>Kosten netto</th><th class="links">Begründung</th></tr></thead>
+      <tbody>
+      {% for k in kampagnen %}
+      <tr>
+        <td class="links">{{ k.plattform }}</td><td class="links">{{ k.konto }}</td><td class="links">{{ k.kampagne }}</td>
+        <td>{{ k.saetze }}</td><td>{{ k.kosten }}</td>
+        <td class="links">{% if offen %}
+          <form method="post" action="{% url 'ads:firmenebene_buchen' %}" class="firmenebene-zeile">{% csrf_token %}
+            <input type="hidden" name="periode" value="{{ periode }}">
+            <input type="hidden" name="plattform" value="{{ k.plattform }}">
+            <input type="hidden" name="konto" value="{{ k.konto }}">
+            <input type="hidden" name="kampagne" value="{{ k.kampagne }}">
+            <input type="text" name="begruendung" maxlength="2000" required aria-label="Begründung für {{ k.kampagne }}">
+            <button class="knopf" type="submit">Auf Firmenebene buchen</button>
+          </form>
+        {% else %}–{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  {% else %}
+    <p class="leer">Keine nicht zugeordneten Ads-Kosten in {{ periode }}.</p>
+  {% endif %}</div>
+
+  <div class="panel"><h2>Bewusst auf Firmenebene gebucht in {{ periode }}</h2><div class="huelle"><table>
+    <thead><tr><th class="links">Plattform</th><th class="links">Konto</th><th class="links">Kampagne</th><th class="links">Begründung</th><th class="links">Wer</th><th class="links">Wann</th><th></th></tr></thead>
+    <tbody>
+    {% for b in buchungen %}
+    <tr>
+      <td class="links">{{ b.plattform }}</td><td class="links">{{ b.konto }}</td><td class="links">{{ b.kampagne }}</td>
+      <td class="links meldung">{{ b.begruendung }}</td><td class="links">{{ b.nutzer_name|default:"–" }}</td>
+      <td class="links">{{ b.zeitpunkt|date:"d.m.Y H:i" }}</td>
+      <td>{% if offen %}<form method="post" action="{% url 'ads:firmenebene_aufheben' b.pk %}">{% csrf_token %}<button class="knopf" type="submit">Aufheben</button></form>{% endif %}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="7" class="leer links">Noch keine Firmenebenen-Buchungen.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div></div>
+  {% endif %}
+</div></section>
+{% endblock %}

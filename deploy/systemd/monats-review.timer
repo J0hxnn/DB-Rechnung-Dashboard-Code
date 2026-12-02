@@ -1,0 +1,15 @@
+# Vorlage (nicht eingespielt): monatlich am 3. um 06:15 Uhr (Ortszeit des Servers).
+# Persistent=true holt einen verpassten Lauf nach dem Hochfahren nach; der Befehl ist idempotent,
+# ein doppelter Lauf schadet nicht.
+# Einspielen: nach /etc/systemd/system/, dann
+#   systemctl daemon-reload && systemctl enable --now monats-review.timer
+[Unit]
+Description=Controlling-Plattform: Monats-Review am 3. jeden Monats
+
+[Timer]
+OnCalendar=*-*-03 06:15:00
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

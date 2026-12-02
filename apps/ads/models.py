@@ -43,6 +43,20 @@ class AdsKostensatz(models.Model):
     kosten_netto = models.DecimalField(
         max_digits=GELD_STELLEN, decimal_places=GELD_NACHKOMMA
     )
+    plattform_umsatz = models.DecimalField(
+        null=True,
+        blank=True,
+        max_digits=GELD_STELLEN,
+        decimal_places=GELD_NACHKOMMA,
+        help_text="Umsatz laut Plattform (Otto „Umsatz“, AY „Ad GMV“); nur Information, wird nie verrechnet",
+    )
+    plattform_roas = models.DecimalField(
+        null=True,
+        blank=True,
+        max_digits=12,
+        decimal_places=4,
+        help_text="ROAS laut Plattform (Otto „ROAS“, AY „ROAS (€)“); nur Information, wird nie verrechnet",
+    )
     import_lauf = models.ForeignKey(
         Import, on_delete=models.PROTECT, related_name="ads_kosten"
     )

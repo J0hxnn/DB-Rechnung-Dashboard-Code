@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% load zahlen %}
+{% block titel %}Monats-Review · Controlling{% endblock %}
+{% block inhalt %}
+<section class="band" id="kopf"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Monats-Review</span>
+    <h1>{% if review %}{{ review.periode }}{% else %}Noch kein Review{% endif %}</h1>
+    {% if review %}<p class="lead">Erstellt am {{ review.erstellt|date:"d.m.Y H:i" }} nach dem Abschluss der Periode. Der Stand ändert sich nicht mehr.</p>{% endif %}
+    {% if alle %}<p>Weitere Reviews: {% for r in alle %}<a href="{% url 'monatsreview_periode' r.periode_id %}">{{ r.periode }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+  </div>
+  {% if not review %}<p class="leer">Ein Review entsteht, sobald eine Periode abgeschlossen ist (Befehl monats_review).</p>{% endif %}
+</div></section>
+{% if inhalt %}
+<section class="band" id="kennzahlen"><div class="spalte"><div class="panel"><div class="huelle"><table>
+  <caption><h2>Kennzahlen gegen Vormonat und Vorjahr</h2></caption>
+  <thead><tr><th scope="col">Kennzahl</th><th scope="col">Wert</th><th scope="col">Vormonat{% if inhalt.vormonat %} ({{ inhalt.vormonat }}){% endif %}</th><th scope="col">Abweichung</th><th scope="col">Vorjahr{% if inhalt.vorjahr %} ({{ inhalt.vorjahr }}){% endif %}</th><th scope="col">Abweichung</th></tr></thead>
+  <tbody>
+    <tr><td>Nettoerlös</td><td>{{ inhalt.kennzahlen.erloese.wert|euro_text }}</td><td>{{ inhalt.kennzahlen.erloese.vormonat.vergleich|euro_text }}</td><td>{{ inhalt.kennzahlen.erloese.vormonat.abweichung|euro_text }}</td><td>{{ inhalt.kennzahlen.erloese.vorjahr.vergleich|euro_text }}</td><td>{{ inhalt.kennzahlen.erloese.vorjahr.abweichung|euro_text }}</td></tr>
+    <tr><td>Variable Kosten</td><td>{{ inhalt.kennzahlen.variable_kosten.wert|euro_text }}</td><td>{{ inhalt.kennzahlen.variable_kosten.vormonat.vergleich|euro_text }}</td><td>{{ inhalt.kennzahlen.variable_kosten.vormonat.abweichung|euro_text }}</td><td>{{ inhalt.kennzahlen.variable_kosten.vorjahr.vergleich|euro_text }}</td><td>{{ inhalt.kennzahlen.variable_kosten.vorjahr.abweichung|euro_text }}</td></tr>
+    <tr><td>Deckungsbeitrag</td><td>{{ inhalt.kennzahlen.db.wert|euro_text }}</td><td>{{ inhalt.kennzahlen.db.vormonat.vergleich|euro_text }}</td><td>{{ inhalt.kennzahlen.db.vormonat.abweichung|euro_text }}</td><td>{{ inhalt.kennzahlen.db.vorjahr.vergleich|euro_text }}</td><td>{{ inhalt.kennzahlen.db.vorjahr.abweichung|euro_text }}</td></tr>
+  </tbody>
+</table></div></div></div></section>
+
+{% if inhalt.db2 %}
+<section class="band" id="db2"><div class="spalte"><div class="panel">
+  <h2>DB2 (nach Ads)</h2>
+  {% if not inhalt.db2.ads_verfuegbar %}<p class="leer">Für diese Periode liegen keine Ads-Kosten vor; DB2 entspricht DB1.</p>{% endif %}
+  <div class="huelle"><table>
+    <thead><tr><th scope="col">DB1</th><th scope="col">Ads direkt</th><th scope="col">Ads geschlüsselt</th><th scope="col">Ads Firmenebene</th><th scope="col">DB2 gesamt</th><th scope="col">DB2 Vormonat</th></tr></thead>
+    <tbody><tr><td>{{ inhalt.db2.gesamt.db1|euro_text }}</td><td>{{ inhalt.db2.gesamt.ads_direkt|euro_text }}</td><td>{{ inhalt.db2.gesamt.ads_geschluesselt|euro_text }}</td><td>{{ inhalt.db2.gesamt.ads_firmenebene|euro_text }}</td><td>{{ inhalt.db2.gesamt.db2|euro_text }}</td><td>{{ inhalt.db2.vormonat_db2|euro_text }}</td></tr></tbody>
+  </table></div>
+  {% for w in inhalt.db2.warnungen %}<p class="blockiert">{{ w }}</p>{% endfor %}
+</div></div></section>
+<section class="band" id="topflop"><div class="spalte"><div class="raster-2">
+  <div class="panel"><div class="huelle"><table>
+    <caption><h2>Top 5 nach DB2</h2></caption>
+    <tbody>{% for z in inhalt.db2.top %}<tr><td>{{ z.name }}</td><td>{{ z.db2|euro_text }}</td></tr>{% empty %}<tr><td class="leer">Keine Produkte.</td></tr>{% endfor %}</tbody>
+  </table></div></div>
+  <div class="panel"><div class="huelle"><table>
+    <caption><h2>Flop 5 nach DB2</h2></caption>
+    <tbody>{% for z in inhalt.db2.flop %}<tr><td>{{ z.name }}</td><td>{{ z.db2|euro_text }}</td></tr>{% empty %}<tr><td class="leer">Keine Produkte.</td></tr>{% endfor %}</tbody>
+  </table></div></div>
+</div></div></section>
+<section class="band" id="adsnegativ"><div class="spalte"><div class="panel"><div class="huelle"><table>
+  <caption><h2>Ads, aber negativer DB2</h2></caption>
+  <thead><tr><th scope="col">Produkt</th><th scope="col">Ads</th><th scope="col">DB2</th></tr></thead>
+  <tbody>{% for z in inhalt.db2.ads_negativ %}<tr><td>{{ z.name }}</td><td>{{ z.ads|euro_text }}</td><td>{{ z.db2|euro_text }}</td></tr>{% empty %}<tr><td colspan="3" class="leer">Kein Produkt mit Ads liegt im Minus.</td></tr>{% endfor %}</tbody>
+</table></div></div></div></section>
+{% endif %}
+
+<section class="band" id="abweichungen"><div class="spalte"><div class="panel"><div class="huelle"><table>
+  <caption><h2>Größte Abweichungen beim DB gegen den Vormonat</h2></caption>
+  <thead><tr><th scope="col">Art</th><th scope="col">Name</th><th scope="col">DB</th><th scope="col">Vormonat</th><th scope="col">Differenz</th></tr></thead>
+  <tbody>{% for a in inhalt.abweichungen %}<tr><td>{{ a.art }}</td><td>{{ a.name }}</td><td>{{ a.db|euro_text }}</td><td>{{ a.vormonat|euro_text }}</td><td>{{ a.differenz|euro_text }}</td></tr>{% empty %}<tr><td colspan="5" class="leer">Keine Abweichungen oder kein Vormonat.</td></tr>{% endfor %}</tbody>
+</table></div></div></div></section>
+
+<section class="band" id="negativ"><div class="spalte"><div class="panel"><div class="huelle"><table>
+  <caption><h2>Negativer Deckungsbeitrag</h2></caption>
+  <tbody>{% for n in inhalt.negativ %}<tr><td>{{ n.art }}</td><td>{{ n.name }}</td><td>{{ n.db|euro_text }}</td></tr>{% empty %}<tr><td class="leer">Keine Kanäle oder Artikel im Minus.</td></tr>{% endfor %}</tbody>
+</table></div></div></div></section>
+
+<section class="band" id="abstimmung"><div class="spalte"><div class="panel">
+  <h2>Abstimmung und Import</h2>
+  <ul>
+    {% for p in inhalt.abstimmung.pruefungen %}<li>{{ p.regel }}: {% if p.status == "ok" %}in Ordnung{% elif p.status == "fehler" %}Fehler{% else %}nicht geprüft{% endif %}. {{ p.meldung }}</li>{% endfor %}
+    <li>Importe: {{ inhalt.import_warnungen.importe }} · Warnungen: {{ inhalt.import_warnungen.warnungen }} · Fehler: {{ inhalt.import_warnungen.fehler }}</li>
+  </ul>
+</div></div></section>
+{% endif %}
+{% endblock %}
