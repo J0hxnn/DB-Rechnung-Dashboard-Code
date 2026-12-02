@@ -10,7 +10,12 @@ from typing import Any
 from django.db.models import Model
 from django.db.models.signals import post_delete, post_save, pre_save
 
-from apps.ads.models import ItemZuordnung, Kampagnenzuordnung, Verteilschluessel
+from apps.ads.models import (
+    FirmenebenenBuchung,
+    ItemZuordnung,
+    Kampagnenzuordnung,
+    Verteilschluessel,
+)
 
 from .models import (
     Aenderung,
@@ -34,6 +39,7 @@ PROTOKOLLIERTE_MODELLE: tuple[type[Model], ...] = (
     ItemZuordnung,
     Kampagnenzuordnung,
     Verteilschluessel,
+    FirmenebenenBuchung,
 )
 
 _nutzer: ContextVar[Any] = ContextVar("aenderung_nutzer", default=None)
