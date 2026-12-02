@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titel %}{{ seite.titel }} · Controlling{% endblock %}
+{% block inhalt %}
+<link rel="stylesheet" href="{% static 'import.css' %}">
+<section class="band"><div class="spalte">
+  {% include "imports/_nachrichten.html" %}
+  <div class="kopf-block">
+    <span class="marke">Pflege</span>
+    <h1>{{ seite.titel }}</h1>
+    {% if seite.hinweis %}<p class="lead">{{ seite.hinweis }}</p>{% endif %}
+  </div>
+  <p class="aktionen">
+    <a class="knopf haupt" href="{% url 'pflege:neu' seite.slug %}">Neu: {{ seite.einzahl }}</a>
+    <a class="knopf" href="{% url 'pflege:uebersicht' %}">Alle Pflegeseiten</a>
+  </p>
+  <div class="panel"><div class="huelle">
+  <table>
+    <thead><tr>{% for u in ueberschriften %}<th class="links">{{ u }}</th>{% endfor %}<th></th></tr></thead>
+    <tbody>
+    {% for pk, werte in zeilen %}
+    <tr>
+      {% for w in werte %}<td class="links">{{ w|default_if_none:"–" }}</td>{% endfor %}
+      <td><a href="{% url 'pflege:aendern' seite.slug pk %}">Ändern</a></td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="{{ ueberschriften|length|add:1 }}" class="leer links">Noch keine Einträge.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div></div>
+</div></section>
+{% endblock %}

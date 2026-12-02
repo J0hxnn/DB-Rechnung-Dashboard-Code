@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titel %}{% if objekt %}{{ seite.einzahl }} ändern{% else %}Neu: {{ seite.einzahl }}{% endif %} · Controlling{% endblock %}
+{% block inhalt %}
+<link rel="stylesheet" href="{% static 'import.css' %}">
+<section class="band"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Pflege · {{ seite.titel }}</span>
+    <h1>{% if objekt %}{{ seite.einzahl }} ändern{% else %}Neu: {{ seite.einzahl }}{% endif %}</h1>
+    {% if seite.hinweis %}<p class="lead">{{ seite.hinweis }}</p>{% endif %}
+  </div>
+  <p class="aktionen"><a class="knopf" href="{% url 'pflege:liste' seite.slug %}">Zurück zur Liste</a></p>
+  <form method="post" class="panel formular">
+    {% csrf_token %}
+    {% for f in form.non_field_errors %}<div class="fehlertext">{{ f }}</div>{% endfor %}
+    {% for feld in form %}
+    <div>
+      <label for="{{ feld.id_for_label }}">{{ feld.label }}</label>
+      {{ feld }}
+      {% for f in feld.errors %}<div class="fehlertext">{{ f }}</div>{% endfor %}
+    </div>
+    {% endfor %}
+    <div><button class="knopf haupt" type="submit">Speichern</button></div>
+  </form>
+</div></section>
+{% endblock %}
