@@ -17,12 +17,12 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.imports import services
-from apps.imports.models import Import, Periode
+from apps.imports.models import Artikel, Import, Periode
 from apps.imports.services import ImportFehler
 from apps.imports.uploads import pruefe_upload, speichere_upload
 
 from .itemzuordnung import OffenesItem, zuordnungen_dict
-from .models import AdsKostensatz
+from .models import AdsKostensatz, ItemZuordnung
 from .periodisierung import (
     abgeschlossene_monate,
     pruefe_tage_offen,
@@ -33,6 +33,10 @@ from .spalten import schlage_ads_zuordnung_vor
 
 NULL = Decimal(0)
 SUMMEN = ("summe_kosten", "summe_kosten_datei", "summe_klicks", "summe_impressionen")
+
+
+def bekannte_skus() -> set[str]:
+    return set(Artikel.objects.values_list("artikelnummer", flat=True))
 
 
 def periode_fuer(tag: dt.date) -> Periode:
@@ -76,7 +80,7 @@ def starte_ads_import(
     kopf = [str(k).strip() for k in tabelle[0]] if tabelle else []
     felder = zuordnung if zuordnung is not None else schlage_ads_zuordnung_vor(kopf)
     erg = pruefe_ads_tabelle(
-        tabelle, felder, kosten_basis, steuersatz, zuordnungen_dict()
+        tabelle, felder, kosten_basis, steuersatz, zuordnungen_dict(), bekannte_skus()
     )
     gueltig = _gueltige_werte(erg)
     # T-116: Kosten in abgeschlossenen Monaten nimmt die Plattform nicht mehr an.
@@ -151,6 +155,24 @@ def kollidierende_importe(imp):
     return list(Import.objects.filter(pk__in=ids))
 
 
+def _lege_zuordnungen_an(imp):
+    """SKU-Angaben der Datei werden zur Item-Zuordnung (Plattform + Plattform-ID → Artikel)."""
+    for _, w in _zeilen_werte(imp):
+        if not w.get("zuordnung_anlegen"):
+            continue
+        artikel = Artikel.objects.get(artikelnummer=w["sku"])
+        zuordnung, _neu = ItemZuordnung.objects.get_or_create(
+            plattform=w["plattform"],
+            item_id=w["item_id"],
+            defaults={"artikel": artikel},
+        )
+        if zuordnung.artikel_id != artikel.pk:
+            raise ImportFehler(
+                f"{w['plattform']} {w['item_id']} ist inzwischen {zuordnung.artikel.artikelnummer} "
+                f"zugeordnet, die Datei nennt {w['sku']}."
+            )
+
+
 def uebernehme_ads(imp, modus=None):
     """Stufe 2 für Ads: alles oder nichts (läuft in der Transaktion von services.uebernehme)."""
     pruefe_tage_offen(dt.date.fromisoformat(w["datum"]) for _, w in _zeilen_werte(imp))
@@ -166,6 +188,7 @@ def uebernehme_ads(imp, modus=None):
         for alt in kollidierende_importe(imp):
             pruefe_tage_offen(tage_des_imports(alt))
             services._entferne_import(alt)
+    _lege_zuordnungen_an(imp)
     neu = [
         AdsKostensatz(
             datum=dt.date.fromisoformat(w["datum"]),
@@ -251,6 +274,7 @@ def neu_pruefen_ads(imp):
         z.get("basis") or None,
         steuersatz,
         zuordnungen_dict(),
+        bekannte_skus(),
     )
     services.schreibe_vorschau(
         imp, tabelle, erg, kontrollsummen_ads(_gueltige_werte(erg))
