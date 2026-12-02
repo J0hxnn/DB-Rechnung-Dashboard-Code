@@ -1,7 +1,7 @@
-# Produktion hinter dem vorhandenen Caddy auf dem VPS (Entscheidung Orchestrator).
-# Kein eigener Caddy. Postgres veröffentlicht keinen Port. `web` lauscht nur auf
-# 127.0.0.1:${WEB_PORT:-8000} des Hosts; der vorhandene Caddy leitet per
-# reverse_proxy 127.0.0.1:8000 dorthin. Läuft der Caddy selbst in Docker: docs/deploy.md.
+# Produktion hinter dem vorhandenen Caddy auf dem VPS (Entscheidung Orchestrator/Task Manager).
+# Kein eigener Caddy, KEINE veröffentlichten Ports. `web` hängt zusätzlich im externen
+# Docker-Netz "plattform" (einmalig: docker network create plattform), an das der Caddy
+# angehängt wird; Site-Block: reverse_proxy db-rechnung-web:8000. `db` ist nur im internen Netz.
 # Geheimnisse stehen in .env (nicht im Repo), Vorlage: .env.prod.example
 services:
   db:
@@ -30,8 +30,11 @@ services:
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY fehlt}
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:?DJANGO_ALLOWED_HOSTS fehlt}
       DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}
-    ports:
-      - "127.0.0.1:${WEB_PORT:-8000}:8000"
+    networks:
+      default: {}
+      plattform:
+        aliases:
+          - db-rechnung-web
     healthcheck:
       test:
         - CMD
@@ -49,5 +52,8 @@ services:
       timeout: 5s
       retries: 6
       start_period: 15s
+networks:
+  plattform:
+    external: true
 volumes:
   db-data:

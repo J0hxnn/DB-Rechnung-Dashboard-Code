@@ -1,9 +1,30 @@
-# Deploy-Layout (T-025)
+# Deploy (T-025, T-026)
 
-Auf dem VPS belegt ein vorhandener Caddy die Ports 80/443. Deshalb enthält `compose.prod.yml` nur `db` und `web`.
+## Layout
+Auf dem VPS läuft ein vorhandener Caddy auf 80/443. `compose.prod.yml` enthält nur `db` und `web`, **keine veröffentlichten Ports**.
+`web` hängt zusätzlich im externen Docker-Netz `plattform` (Alias `db-rechnung-web`); `db` nur im internen Netz.
 
-**Gewählt (einfachste Variante):** `web` veröffentlicht `127.0.0.1:8000`, sonst kein Port. Der vorhandene Caddy (auf dem Host) bekommt den Site-Block `reverse_proxy 127.0.0.1:8000`. Caddy setzt `X-Forwarded-Proto`, das die App für den HTTPS-Redirect braucht.
+Einmalig auf dem Server: `docker network create plattform`, den Caddy-Container an dieses Netz hängen, Site-Block:
 
-**Falls der Caddy selbst in Docker läuft:** `127.0.0.1` ist dann der Caddy-Container, nicht der Host. Dann `web` zusätzlich in das Docker-Netz des Caddy hängen (`networks:` mit `external: true`) und `reverse_proxy web:8000` nutzen. Nur nötig, wenn der Server-Befund (T-014) einen Docker-Caddy zeigt.
+    dashboard.example.invalid {
+        reverse_proxy db-rechnung-web:8000
+    }
 
-Geheimnisse: `.env` auf dem Server aus `.env.prod.example`, nie im Repo.
+Geheimnisse: `.env` neben `compose.prod.yml`, Vorlage `.env.prod.example`, nie im Repo.
+
+## Image
+Die CI baut auf `main` das Image und pusht es nach `ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>`.
+Der Server braucht einmalig `docker login ghcr.io` mit einem Token mit `read:packages`.
+
+## Deploy
+`scripts/deploy.sh ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>`
+
+Schritte: 1. `pg_dump -Fc` nach `.deploy/dumps/` → 2. Image ziehen → 3. `migrate` (vor dem Start der neuen Version) → 4. `up -d --wait web` → 5. Healthcheck im Container.
+Ein fehlgeschlagener Healthcheck bricht mit Exit 1 ab; die alte Version steht in `.deploy/vorher`.
+
+## Rollback
+- Ohne Migration zwischen den Versionen: `scripts/rollback.sh`
+- Nach einer Migration: `scripts/rollback.sh --restore-db` (spielt den Dump aus Schritt 1 ein, danach alte Version)
+
+## Probe
+`scripts/rollback_probe.sh` fährt Version 1 → 2 → zurück auf 1 (mit und ohne Dump) und misst die Dauer. Die CI führt sie im Job `compose-prod` bei jedem PR aus; das Protokoll hängt als Artefakt `rollback-probe-log` am Lauf.

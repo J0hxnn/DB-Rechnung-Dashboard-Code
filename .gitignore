@@ -7,3 +7,6 @@ db.sqlite3
 .DS_Store
 .coverage
 staticfiles/
+.deploy/
+.deploy-probe/
+rollback-probe.log
