@@ -42,6 +42,18 @@ class ImportFehler(Exception):
 HINZUFUEGEN, ERSETZEN = "hinzufuegen", "ersetzen"
 
 
+def art_des_imports(imp):
+    """Importart aus Import.zuordnung: "daten" (Bestellungen/Kosten) oder "ads" (T-110)."""
+    return (imp.zuordnung or {}).get("art", "daten")
+
+
+def _ads():
+    """Ads-Import (apps/ads); lokal importiert, damit imports nicht von ads abhängt."""
+    from apps.ads import importieren
+
+    return importieren
+
+
 def _pruefe_offen(periode):
     """Abgeschlossene Perioden nehmen keine Importe an (T-069, apps/imports/abschluss.py)."""
     if not ist_offen(periode):
@@ -164,9 +176,24 @@ def _fuelle_vorschau(imp, tabelle, zuordnung, standard_basis=None):
     erg = pruefe_tabelle(
         tabelle, zuordnung, stammdatenbestand(), standard_basis=standard_basis
     )
+    gueltig = [
+        z["werte"]
+        for z in erg.zeilen
+        if z["status"] not in ("leer", FEHLER) and "betrag" in z["werte"]
+    ]
+    schreibe_vorschau(imp, tabelle, erg, kontrollsummen_aus_werten(gueltig))
+    return erg
+
+
+def schreibe_vorschau(imp, tabelle, erg, kontrollsummen):
+    """Schreibt Prüfergebnis und Kontrollsummen als Staging-Zeilen des Imports.
+
+    Gemeinsam für alle Importarten (Bestellungen, Ads, ...): `erg` ist ein
+    Pruefergebnis, `kontrollsummen` ein Dict mit Beträgen als Strings.
+    """
     imp.vorschau_zeilen.all().delete()
     kopf = [str(k).strip() for k in tabelle[0]] if tabelle else []
-    zeilen, gueltig = [], []
+    zeilen = []
     if erg.zeilen:
         for z in erg.zeilen:
             leer = z["status"] == "leer"
@@ -174,8 +201,6 @@ def _fuelle_vorschau(imp, tabelle, zuordnung, standard_basis=None):
             roh = tabelle[z["zeile"] - 1]
             zellen = {k: _als_text(v) for k, v in zip(kopf, roh, strict=False)}
             werte = {k: _als_text(v) for k, v in z["werte"].items()}
-            if not leer and z["status"] != FEHLER and "betrag" in z["werte"]:
-                gueltig.append(z["werte"])
             meld = (
                 [
                     {
@@ -221,13 +246,10 @@ def _fuelle_vorschau(imp, tabelle, zuordnung, standard_basis=None):
     imp.zeilen_ok = sum(1 for z in zeilen if z.status == "ok")
     imp.zeilen_warnung = sum(1 for z in zeilen if z.status == "warnung")
     imp.zeilen_fehler = sum(1 for z in zeilen if z.status == "fehler")
-    imp.kontrollsummen = kontrollsummen_aus_werten(gueltig) | {
-        "zeilen_gesamt": len(zeilen)
-    }
+    imp.kontrollsummen = kontrollsummen | {"zeilen_gesamt": len(zeilen)}
     imp.save(
         update_fields=["zeilen_ok", "zeilen_warnung", "zeilen_fehler", "kontrollsummen"]
     )
-    return erg
 
 
 @_als_importfehler
@@ -336,12 +358,14 @@ def uebernehme(imp, modus=None):
         raise ImportFehler(
             f"Die Übernahme ist gesperrt: {imp.zeilen_fehler} Zeile(n) mit Fehlern."
         )
-    bisherige = list(bisherige_importe(imp))
     if doppelte_datei(imp):
         raise ImportFehler(
             "Diese Datei wurde bereits übernommen "
             f"(Import {doppelte_datei(imp).pk}); sie wird nicht doppelt gezählt."
         )
+    if art_des_imports(imp) == "ads":
+        return _ads().uebernehme_ads(imp, modus)
+    bisherige = list(bisherige_importe(imp))
     if bisherige and modus not in (HINZUFUEGEN, ERSETZEN):
         raise ImportFehler(
             "Für diese Periode und diesen Kanal gibt es bereits Daten: "
@@ -434,16 +458,19 @@ def bisherige_importe(imp):
 
 def konflikte(imp):
     """Was vor der Übernahme angezeigt werden muss: doppelte Datei, bestehende Daten."""
-    return {
-        "doppelte_datei": doppelte_datei(imp),
-        "bisherige": list(bisherige_importe(imp)),
-    }
+    bisherige = (
+        _ads().kollidierende_importe(imp)
+        if art_des_imports(imp) == "ads"
+        else list(bisherige_importe(imp))
+    )
+    return {"doppelte_datei": doppelte_datei(imp), "bisherige": bisherige}
 
 
 def _entferne_import(imp):
     """Löscht genau die Datensätze dieses Imports und markiert ihn als zurückgenommen."""
-    anzahl = imp.zeilen.count()
+    anzahl = imp.zeilen.count() + imp.ads_kosten.count()
     imp.zeilen.all().delete()
+    imp.ads_kosten.all().delete()
     imp.status = Import.Status.ZURUECKGENOMMEN
     imp.zurueckgenommen_am = timezone.now()
     imp.save(update_fields=["status", "zurueckgenommen_am"])
@@ -518,6 +545,8 @@ def stimme_ab(imp):
 
     Gibt eine Liste von Abweichungen zurück (leer = alles stimmt).
     """
+    if art_des_imports(imp) == "ads":
+        return _ads().stimme_ab_ads(imp)
     abweichungen = []
     erg = _lese_neu(imp)
     aus_datei = kontrollsummen_aus_werten(
