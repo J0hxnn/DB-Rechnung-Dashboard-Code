@@ -7,6 +7,7 @@ from calc.verteilung import (
     betrag_in_cent,
     cent_in_betrag,
     largest_remainder,
+    verteile,
     verteile_nach_gewicht,
 )
 
@@ -53,6 +54,14 @@ class BeispieleTest(TestCase):
     def test_ein_empfaenger_bekommt_alles(self):
         self.assertEqual(
             verteile_nach_gewicht(D("123.45"), {"X": 7}), {"X": D("123.45")}
+        )
+
+
+class KurznameTest(TestCase):
+    def test_verteile_ist_verteile_nach_gewicht(self):
+        self.assertEqual(
+            verteile(D("10.00"), {"A": 1, "B": 2}),
+            verteile_nach_gewicht(D("10.00"), {"A": 1, "B": 2}),
         )
 
 

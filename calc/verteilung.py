@@ -87,3 +87,7 @@ def verteile_nach_gewicht(
         betrag_in_cent(betrag), [gewichte[k] for k in schluessel], schluessel
     )
     return {k: cent_in_betrag(c) for k, c in zip(schluessel, cents, strict=True)}
+
+
+# Kurzname für Aufrufer (T-117): verteile(betrag, gewichte) == verteile_nach_gewicht(...)
+verteile = verteile_nach_gewicht
