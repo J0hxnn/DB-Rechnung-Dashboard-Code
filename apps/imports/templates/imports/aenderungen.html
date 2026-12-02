@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titel %}Änderungsprotokoll · Controlling{% endblock %}
+{% block inhalt %}
+<link rel="stylesheet" href="{% static 'aenderungen.css' %}">
+<section class="band" id="kopf"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Protokoll</span>
+    <h1>Änderungen an Stammdaten und Gebührenregeln</h1>
+    <p class="lead">Wer hat wann welchen Wert geändert, mit altem und neuem Wert. Das Protokoll ist schreibgeschützt.</p>
+    <form class="filter" method="get">
+      <label for="modell">Bereich</label>
+      <select name="modell" id="modell">
+        <option value="">alle</option>
+        {% for m in modelle %}<option value="{{ m }}"{% if m == modell %} selected{% endif %}>{{ m }}</option>{% endfor %}
+      </select>
+      <label for="q">Suche</label>
+      <input type="search" name="q" id="q" value="{{ suche }}">
+      <button class="knopf" type="submit">Anzeigen</button>
+    </form>
+  </div>
+  {% if seite.object_list %}
+  <div class="panel">
+    <div class="huelle">
+      <table class="protokoll">
+        <caption class="marke">{{ seite.paginator.count }} Einträge</caption>
+        <thead><tr>
+          <th>Zeitpunkt</th><th>Nutzer</th><th>Bereich</th><th>Objekt</th><th>Aktion</th><th>Feld</th><th>Alt</th><th>Neu</th>
+        </tr></thead>
+        <tbody>
+        {% for a in seite %}
+          <tr>
+            <td class="zeit">{{ a.zeitpunkt|date:"d.m.Y H:i" }}</td>
+            <td>{{ a.nutzer_name|default:"–" }}</td>
+            <td class="mute">{{ a.modell }}</td>
+            <td>{{ a.objekt_text }}</td>
+            <td>{{ a.get_aktion_display }}</td>
+            <td>{{ a.feld }}</td>
+            <td class="wert">{{ a.alt }}</td>
+            <td class="wert">{{ a.neu }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <nav class="blaettern" aria-label="Seiten">
+    {% if seite.has_previous %}<a class="knopf" href="?seite={{ seite.previous_page_number }}&amp;modell={{ modell|urlencode }}&amp;q={{ suche|urlencode }}">Zurück</a>{% else %}<span></span>{% endif %}
+    <span>Seite {{ seite.number }} von {{ seite.paginator.num_pages }}</span>
+    {% if seite.has_next %}<a class="knopf" href="?seite={{ seite.next_page_number }}&amp;modell={{ modell|urlencode }}&amp;q={{ suche|urlencode }}">Weiter</a>{% else %}<span></span>{% endif %}
+  </nav>
+  {% else %}
+  <p class="leer">Keine Änderungen gefunden.</p>
+  {% endif %}
+</div></section>
+{% endblock %}
