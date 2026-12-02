@@ -17,7 +17,7 @@ OFFEN (Johann): Standort im hPanel ablesen (Rechenzentrum-ID 19, Ort nicht beleg
 | Hostinger-Konto | Johann | OFFEN (Johann) |
 
 ## 4. Deploy und Rollback
-Neues Image bauen → auf Server ziehen → Container neu starten. Caddy nur per **Reload**, nie Neustart (Betreibers Seiten): siehe docs/betrieb/RUNBOOK-caddy-site-block-entwurf.md. Rollback: vorheriges Image-Tag starten; Caddyfile aus Sicherung (`Caddyfile.bak-…`) zurückschreiben, validate, reload.
+Neues Image bauen → auf Server ziehen → Container neu starten. Der Caddy gehört zum eigenen Server der Plattform (Deploy und Rollback: siehe die Deploy-Doku aus PR #97). Rollback: vorheriges Image-Tag starten. OFFEN: Dieses Handbuch ist noch für den geteilten Server geschrieben und wird für den neuen eigenen Server überarbeitet.
 
 ## 5. Backup und Restore
 Plan: docs/betrieb/T-080-datensicherungsplan.md. Restore-Test vor Go-live, dann quartalsweise (T-082), Protokoll mit Datum/Dauer/Ergebnis. **Ein Hostinger-Restore überschreibt den ganzen Server (auch Betreibers Dienste) – nicht im Betrieb testen.**
