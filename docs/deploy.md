@@ -39,6 +39,9 @@ Es gibt keinen Mailversand und keine Selbstbedienung: Nutzer und Passwörter ver
 5. **Sperre nach Fehlversuchen aufheben:** Nach zu vielen Fehlversuchen sperrt die Anmeldung das Konto bzw. die IP (T-032). Aktion „Sperre nach Fehlversuchen aufheben“ in der Nutzerliste (die Spalte „Gesperrt (Fehlversuche)“ zeigt es an) oder auf dem Server `manage.py axes_reset_username <name>`. Sie löst sich nach 30 Minuten auch von selbst.
 6. **Passwort vergessen:** Die Seite „Passwort vergessen?“ auf der Anmeldeseite sagt nur: an den Admin wenden. Der Admin setzt ein neues Passwort (Schritt 3).
 
+## Logs
+Jeder Dienst in `compose.prod.yml` schreibt seine Docker-Logs mit `json-file`, höchstens 3 Dateien à 10 MB (gemeinsamer Anker `x-logging`); ein Test (`tests/test_compose_logging.py`) schlägt an, sobald ein Dienst das nicht hat.
+
 ## `.env` und Ordner
 `/home/johann/projekte/controlling` enthält `compose.prod.yml`, `scripts/`, `deploy/` (Klon oder Kopie des Code-Repos) und die `.env` (Vorlage `.env.prod.example`, nie im Repo). `deploy.sh` und `rollback.sh` arbeiten in diesem Ordner (`DEPLOY_DIR` überschreibt ihn).
 
