@@ -1,0 +1,23 @@
+{% if offene_zuordnungen %}
+<div class="panel zuordnen">
+  <h2>Item-IDs ohne SKU</h2>
+  <p class="lead">Diese Item-/Produkt-IDs sind noch keiner SKU der Warenwirtschaft zugeordnet. Die Übernahme ist gesperrt, bis alle zugeordnet sind.</p>
+  <form method="post" action="{% url 'ads:zuordnen' imp.pk %}">{% csrf_token %}
+    <div class="huelle"><table>
+      <thead><tr><th class="links">Plattform</th><th class="links">Item-ID</th><th>Zeilen</th><th>Kosten netto</th><th class="links">SKU</th></tr></thead>
+      <tbody>
+      {% for o in offene_zuordnungen %}
+      <tr>
+        <td class="links">{{ o.plattform }}<input type="hidden" name="plattform" value="{{ o.plattform }}"></td>
+        <td class="links">{{ o.item_id }}<input type="hidden" name="item_id" value="{{ o.item_id }}"></td>
+        <td>{{ o.saetze }}</td>
+        <td>{{ o.kosten }}</td>
+        <td class="links"><input type="text" name="sku" maxlength="64" aria-label="SKU für {{ o.plattform }} {{ o.item_id }}"></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="aktionen"><button class="knopf haupt" type="submit">Jetzt zuordnen</button></p>
+  </form>
+</div>
+{% endif %}

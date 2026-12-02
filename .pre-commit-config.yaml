@@ -10,3 +10,9 @@ repos:
         entry: scripts/check_calc_no_django.sh
         language: system
         pass_filenames: false
+      - id: keine-datendateien
+        name: keine Datendateien ausserhalb tests/fixtures/
+        entry: scripts/check_no_data_files.sh
+        language: system
+        pass_filenames: false
+        always_run: true

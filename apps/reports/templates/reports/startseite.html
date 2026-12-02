@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% load zahlen %}
+{% block titel %}Kennzahlen · Controlling{% endblock %}
+{% block inhalt %}
+<section class="band" id="kennzahlen"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Übersicht</span>
+    <h1>Kennzahlen {{ periode|default:"" }}</h1>
+    <form class="periode" method="get">
+      <label for="periode">Periode</label>
+      <select name="periode" id="periode">
+        {% for p in perioden %}<option value="{{ p }}"{% if p == periode %} selected{% endif %}>{{ p }}</option>{% endfor %}
+      </select>
+      <button class="knopf" type="submit">Anzeigen</button>
+      <a href="{% url 'ranglisten' %}?periode={{ periode }}">Ranglisten</a>
+      <a href="{% url 'produkte' %}?periode={{ periode }}">Produkte DB1/DB2</a>
+      <a href="{% url 'plan_hochladen' %}">Plan hochladen</a>
+      {% if periode %}<a class="knopf" href="{% url 'kennzahlen_xlsx' %}?periode={{ periode }}">Excel herunterladen</a>{% endif %}
+    </form>
+  </div>
+  {% if not periode %}<p class="leer">Noch keine Periode mit Daten.</p>{% endif %}
+  {% if blockiert %}<p class="blockiert">{{ blockiert }}</p>{% endif %}
+  {% if kennzahlen %}
+  <div class="raster-3">
+    {% for k in kennzahlen %}
+    <div class="panel kpi{% if k.kennzahl.hervorgehoben %} hervor{% endif %}" data-kennzahl="{{ k.kennzahl.schluessel }}">
+      <span class="marke">{{ k.kennzahl.name }}</span>
+      <p class="zahl">{% zeige k.aktuell k.kennzahl.art %}</p>
+      <dl>
+        <dt>Vormonat</dt><dd>{% zeige k.vormonat k.kennzahl.art %}</dd>
+        <dt>Abweichung</dt><dd>{% abweichung k.gegen_vormonat k.kennzahl.art %}</dd>
+        <dt>Vorjahr</dt><dd>{% zeige k.vorjahr k.kennzahl.art %}</dd>
+        <dt>Abweichung</dt><dd>{% abweichung k.gegen_vorjahr k.kennzahl.art %}</dd>
+        {% if k.plan is not None %}
+        <dt>Plan</dt><dd>{% zeige k.plan k.kennzahl.art %}</dd>
+        <dt>Ist − Plan</dt><dd>{% abweichung k.gegen_plan k.kennzahl.art %}</dd>
+        {% endif %}
+      </dl>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if db2 %}
+  <div class="kopf-block" id="db2">
+    <span class="marke">Nach Werbung</span>
+    <h2>DB2 (nach Ads)</h2>
+  </div>
+  {% if not db2.ads_verfuegbar %}<p class="blockiert" role="note">Die Werbekosten sind noch nicht eingelesen. DB2 entspricht deshalb vorerst dem DB1.</p>{% endif %}
+  <div class="raster-3">
+    <div class="panel kpi" data-db2="gesamt">
+      <span class="marke">DB2 gesamt</span>
+      <p class="zahl">{{ db2.summe.db2|euro }}</p>
+      <dl>
+        <dt>DB1</dt><dd>{{ db2.summe.db1|euro }}</dd>
+        <dt>Ads gesamt</dt><dd>{{ db2.summe.ads|euro }}</dd>
+        <dt>DB2-Marge</dt><dd>{{ db2.summe.db2_marge|prozent }}</dd>
+      </dl>
+    </div>
+    <div class="panel" data-db2="top">
+      <span class="marke">Top 5 nach DB2</span>
+      <table><tbody>
+      {% for z in db2.top %}<tr><td>{{ z.name }}</td><td>{{ z.db2|euro }}</td></tr>{% empty %}<tr><td class="leer">Keine Produkte.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+    <div class="panel" data-db2="flop">
+      <span class="marke">Flop 5 nach DB2</span>
+      <table><tbody>
+      {% for z in db2.flop %}<tr><td>{{ z.name }}</td><td>{{ z.db2|euro }}</td></tr>{% empty %}<tr><td class="leer">Keine weiteren Produkte.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+  <div class="panel" data-db2="ads-negativ">
+    <span class="marke">Ads, aber negativer DB2</span>
+    <div class="huelle"><table>
+      <thead><tr><th scope="col">Produkt</th><th scope="col">Ads</th><th scope="col">DB1</th><th scope="col">DB2</th></tr></thead>
+      <tbody>
+      {% for z in db2.ads_negativ %}<tr class="negativ"><td>{{ z.name }}</td><td>{{ z.ads|euro }}</td><td>{{ z.db1|euro }}</td><td>{{ z.db2|euro }}</td></tr>
+      {% empty %}<tr><td colspan="4" class="leer">{% if db2.ads_verfuegbar %}Kein Produkt mit Werbung liegt im Minus.{% else %}Erst möglich, wenn Werbekosten eingelesen sind.{% endif %}</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+    <p><a href="{% url 'produkte' %}?periode={{ periode }}">Alle Produkte mit DB1 und DB2</a></p>
+  </div>
+  {% endif %}
+</div></section>
+{% endblock %}

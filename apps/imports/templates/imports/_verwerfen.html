@@ -1,0 +1,5 @@
+{% if imp.status == 'vorschau' %}
+<form method="post" action="{% url 'imports:verwerfen' imp.pk %}">{% csrf_token %}
+  <button class="knopf" type="submit">Vorschau verwerfen</button>
+</form>
+{% endif %}

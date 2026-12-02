@@ -1,0 +1,17 @@
+# T-024: Regel "Aufgaben-ID im PR-Titel" (AGENTS.md) wird geprüft, nicht nur geschrieben.
+name: pr-regeln
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+jobs:
+  titel:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Titel enthält eine Aufgaben-ID (T-123)
+        env:
+          TITEL: ${{ github.event.pull_request.title }}
+        run: |
+          if ! printf '%s' "$TITEL" | grep -qE 'T-[0-9]{3}'; then
+            echo "PR-Titel braucht eine Aufgaben-ID wie T-123: $TITEL" >&2
+            exit 1
+          fi

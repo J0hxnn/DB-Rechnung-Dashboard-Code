@@ -30,7 +30,7 @@ services:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "/opt/venv/bin/python -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:8000/admin/login/')\""]
+      test: ["CMD-SHELL", "/opt/venv/bin/python -c \"import urllib.request as u, urllib.error as e\ntry: u.urlopen('http://127.0.0.1:8000/')\nexcept e.HTTPError as x: raise SystemExit(x.code >= 500)\""]
       interval: 5s
       timeout: 5s
       retries: 40
