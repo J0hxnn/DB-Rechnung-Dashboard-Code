@@ -64,7 +64,7 @@ for d in $(printf '%s\n' "$dateien"); do
   [ -n "$z" ] && melde "IPv4-Adresse" "$d" "$z"
   z=$(inhalt "$d" 2>/dev/null | grep -n -a -E "$heim" | grep -v -E '/home/(app|<[a-z]+>|name|user|benutzer)/' | cut -d: -f1 | tr '\n' ' ')
   [ -n "$z" ] && melde "Heimverzeichnis" "$d" "$z"
-  z=$(inhalt "$d" 2>/dev/null | grep -n -a -E -i "$mail" | grep -v -i -E '@(example\.[a-z]+|[a-z0-9.-]*\.example\.[a-z]+|users\.noreply\.github\.com)|noreply@|no-reply@' | cut -d: -f1 | tr '\n' ' ')
+  z=$(inhalt "$d" 2>/dev/null | grep -n -a -E -i "$mail" | grep -v -i -E '@(example\.[a-z]+|[a-z0-9.-]*\.example\.[a-z]+|users\.noreply\.github\.com)|^[0-9]+:.*git@github\.com:|noreply@|no-reply@' | cut -d: -f1 | tr '\n' ' ')
   [ -n "$z" ] && melde "E-Mail-Adresse" "$d" "$z"
 done
 
