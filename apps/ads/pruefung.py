@@ -60,8 +60,17 @@ def _ganzzahl(roh) -> int:
 
 
 def pruefe_ads_tabelle(
-    tabelle, zuordnung, kosten_basis=None, steuersatz: Decimal | None = None
+    tabelle,
+    zuordnung,
+    kosten_basis=None,
+    steuersatz: Decimal | None = None,
+    item_zuordnungen=None,
 ) -> Pruefergebnis:
+    """Prüft die Tabelle.
+
+    `item_zuordnungen`: {(Plattform, Item-ID): SKU} (T-111). Ist es angegeben, blockiert eine
+    Item-ID ohne Zuordnung die Übernahme („jetzt zuordnen“); ohne Angabe wird nicht geprüft.
+    """
     erg = Pruefergebnis()
     if not tabelle:
         erg.meldungen.append(
@@ -215,6 +224,19 @@ def pruefe_ads_tabelle(
                     "typ",
                 )
 
+        item = werte.get("item_id")
+        if item_zuordnungen is not None and item and werte.get("plattform"):
+            sku = item_zuordnungen.get((werte["plattform"], item))
+            if sku is None:
+                melde(
+                    "item_id",
+                    item,
+                    "Item-/Produkt-ID ist keiner SKU zugeordnet; jetzt zuordnen möglich.",
+                    FEHLER,
+                    "stammdaten",
+                )
+            else:
+                werte["artikel"] = sku
         if not any(m.schwere == FEHLER for m in meld):
             schluessel = tuple(werte.get(f) for f in SCHLUESSEL_FELDER)
             if schluessel in gesehen:
