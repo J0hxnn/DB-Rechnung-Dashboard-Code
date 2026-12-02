@@ -14,6 +14,8 @@ import os
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+from .secrets import lese_geheimnis
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -21,11 +23,14 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-not-a-secret")
-
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
+
+# SECURITY WARNING: keep the secret key used in production secret!
+# Ohne DJANGO_SECRET_KEY bricht der Start ab; nur im Entwicklungsmodus (DEBUG) gilt ein Dummy.
+SECRET_KEY = lese_geheimnis(
+    "DJANGO_SECRET_KEY", default="dev-only-not-a-secret" if DEBUG else None
+)
 
 ALLOWED_HOSTS = [
     h
@@ -99,7 +104,9 @@ def _database_from_url(url: str) -> dict[str, object]:
 
 
 # Ohne DATABASE_URL: SQLite (lokal, kein Docker nötig). CI und Produktion: Postgres 18.
-_DATABASE_URL = os.environ.get("DATABASE_URL")
+_DATABASE_URL = lese_geheimnis(
+    "DATABASE_URL", default=""
+)  # enthält das Passwort: auch als DATABASE_URL_FILE
 DATABASES = {
     "default": _database_from_url(_DATABASE_URL)
     if _DATABASE_URL
