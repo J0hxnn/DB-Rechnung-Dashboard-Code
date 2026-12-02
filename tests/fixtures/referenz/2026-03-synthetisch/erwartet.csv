@@ -1,0 +1,26 @@
+ebene;schluessel;feld;wert
+gesamt;;erloese;258.40
+gesamt;;kosten:DB I;170.00
+gesamt;;db:DB I;88.40
+gesamt;;kosten:DB II;1020.00
+gesamt;;db:DB II;-931.60
+kanal;Shop A;erloese;208.40
+kanal;Shop A;kosten:DB I;160.00
+kanal;Shop A;db:DB I;48.40
+kanal;Shop A;kosten:DB II;0.00
+kanal;Shop A;db:DB II;48.40
+kanal;Markt B;erloese;50.00
+kanal;Markt B;kosten:DB I;10.00
+kanal;Markt B;db:DB I;40.00
+kanal;Markt B;kosten:DB II;1020.00
+kanal;Markt B;db:DB II;-980.00
+artikel;A-1;erloese;150.00
+artikel;A-1;kosten:DB I;40.00
+artikel;A-1;db:DB I;110.00
+artikel;A-1;kosten:DB II;999.00
+artikel;A-1;db:DB II;-889.00
+artikel;A-2;erloese;108.40
+artikel;A-2;kosten:DB I;130.00
+artikel;A-2;db:DB I;-21.60
+artikel;A-2;kosten:DB II;0.00
+artikel;A-2;db:DB II;-21.60
