@@ -1,0 +1,18 @@
+# Spielt das Runbook docs/betrieb/caddy-netz.md mit Testcontainern durch (inklusive Rückweg).
+name: caddy-netz
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - docs/betrieb/caddy-netz.md
+      - scripts/caddy_netz_probe.sh
+      - .github/workflows/caddy-netz.yml
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/caddy_netz_probe.sh

@@ -1,0 +1,59 @@
+# Produktion hinter dem vorhandenen Caddy auf dem VPS (Entscheidung Orchestrator/Task Manager).
+# Kein eigener Caddy, KEINE veröffentlichten Ports. `web` hängt zusätzlich im externen
+# Docker-Netz "plattform" (einmalig: docker network create plattform), an das der Caddy
+# angehängt wird; Site-Block: reverse_proxy db-rechnung-web:8000. `db` ist nur im internen Netz.
+# Geheimnisse stehen in .env (nicht im Repo), Vorlage: .env.prod.example
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-db_rechnung}
+      POSTGRES_USER: ${POSTGRES_USER:-db_rechnung}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  web:
+    image: ${WEB_IMAGE:-db-rechnung-web:local}
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-db_rechnung}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-db_rechnung}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY fehlt}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:?DJANGO_ALLOWED_HOSTS fehlt}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}
+    networks:
+      default: {}
+      plattform:
+        aliases:
+          - db-rechnung-web
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import os, urllib.request as u, urllib.error as e
+          h = os.environ["DJANGO_ALLOWED_HOSTS"].split(",")[0]
+          r = u.Request("http://127.0.0.1:8000/", headers={"Host": h, "X-Forwarded-Proto": "https"})
+          try:
+              u.urlopen(r)
+          except e.HTTPError as x:
+              raise SystemExit(x.code >= 500)
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+networks:
+  plattform:
+    external: true
+volumes:
+  db-data:

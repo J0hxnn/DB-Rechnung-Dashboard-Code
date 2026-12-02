@@ -1,0 +1,43 @@
+# Lokale Entwicklung (nur Rechner mit Docker). Ohne Docker: SQLite, siehe README.
+# Hier dürfen Ports veröffentlicht werden; compose.prod.yml (T-025) tut das nicht.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: db_rechnung
+      POSTGRES_USER: db_rechnung
+      POSTGRES_PASSWORD: dev-only
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - dev-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U db_rechnung -d db_rechnung"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  web:
+    image: ghcr.io/astral-sh/uv:python3.14-bookworm-slim
+    working_dir: /app
+    environment:
+      DATABASE_URL: postgres://db_rechnung:dev-only@db:5432/db_rechnung
+      UV_PROJECT_ENVIRONMENT: /opt/venv
+    volumes:
+      - .:/app
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/venv/bin/python -c \"import urllib.request as u, urllib.error as e\ntry: u.urlopen('http://127.0.0.1:8000/')\nexcept e.HTTPError as x: raise SystemExit(x.code >= 500)\""]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+    command: >
+      sh -c "uv sync --locked &&
+             uv run python manage.py migrate &&
+             uv run python manage.py runserver 0.0.0.0:8000"
+volumes:
+  dev-db:

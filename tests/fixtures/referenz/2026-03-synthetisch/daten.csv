@@ -1,0 +1,10 @@
+kanal;artikel;kostenart;betrag;basis;steuersatz
+Shop A;A-1;;100.00;netto;
+Shop A;A-1;Wareneinsatz;30.00;netto;
+Shop A;A-2;;119.00;brutto;0.19
+Shop A;A-2;;10.00;brutto;0.19
+Shop A;A-2;Wareneinsatz;130.00;netto;
+Markt B;A-1;;50.00;netto;
+Markt B;A-1;Wareneinsatz;10.00;netto;
+Markt B;A-1;Miete;999.00;netto;
+Markt B;;Miete;21.00;netto;

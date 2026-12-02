@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load zahlen %}
+{% block titel %}Ranglisten · Controlling{% endblock %}
+{% block leiste %}
+<nav class="leiste" aria-label="Abschnitte"><div class="spalte leiste-rollen">
+  <a href="#kanaele">Kanäle</a><a href="#artikel">Artikel</a>
+</div></nav>
+{% endblock %}
+{% block inhalt %}
+<section class="band" id="kopf"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Auswertung</span>
+    <h1>Ranglisten nach Deckungsbeitrag</h1>
+    <form class="periode" method="get">
+      <label for="periode">Periode</label>
+      <select name="periode" id="periode">
+        {% for p in perioden %}<option value="{{ p }}"{% if p == periode %} selected{% endif %}>{{ p }}</option>{% endfor %}
+      </select>
+      <button class="knopf" type="submit">Anzeigen</button>
+    </form>
+  </div>
+  {% if not periode %}<p class="leer">Noch keine Periode mit Daten.</p>{% endif %}
+  {% if blockiert %}<p class="blockiert">{{ blockiert }}</p>{% endif %}
+</div></section>
+{% if kanaele is not None and periode and not blockiert %}
+<section class="band" id="kanaele"><div class="spalte"><div class="panel">
+  {% include "reports/_rangliste.html" with zeilen=kanaele titel="Kanäle" spalte="Kanal" %}
+</div></div></section>
+<section class="band" id="artikel"><div class="spalte"><div class="panel">
+  {% include "reports/_rangliste.html" with zeilen=artikel titel="Artikel" spalte="Artikel" %}
+</div></div></section>
+{% endif %}
+{% endblock %}

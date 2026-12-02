@@ -1,0 +1,53 @@
+from decimal import Decimal
+
+from django import template
+
+register = template.Library()
+
+
+@register.filter
+def euro(wert):
+    """1234.5 -> '1.234,50 €' (Minus als echtes Minuszeichen)."""
+    if not isinstance(wert, Decimal):
+        return wert
+    text = f"{abs(wert):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"{'−' if wert < 0 else ''}{text} €"
+
+
+@register.filter
+def prozent(wert):
+    """0.4567 -> '45,67 %'; NV und None -> 'n. v.' bzw. '–'."""
+    if wert is None:
+        return "–"
+    if not isinstance(wert, Decimal):
+        return "n. v."
+    text = (
+        f"{abs(wert * 100):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    )
+    return f"{'−' if wert < 0 else ''}{text} %"
+
+
+@register.simple_tag
+def zeige(wert, art):
+    """Wert je nach Art als Geld oder Prozent; None = keine Daten, NV = nicht verfügbar."""
+    if wert is None:
+        return "–"
+    if not isinstance(wert, Decimal):
+        return "n. v."
+    return prozent(wert) if art == "prozent" else euro(wert)
+
+
+@register.simple_tag
+def abweichung(abw, art):
+    """Absolute Abweichung, bei Geld dazu relativ in Klammern (nur wenn Bezug ungleich 0)."""
+    if abw is None:
+        return "–"
+    if not isinstance(abw.absolut, Decimal):
+        return "n. v."
+    plus = "+" if abw.absolut > 0 else ""
+    if art == "prozent":  # Differenz von Quoten in Prozentpunkten
+        return plus + prozent(abw.absolut).replace(" %", " Pkt.")
+    text = plus + euro(abw.absolut)
+    if isinstance(abw.relativ, Decimal):
+        text += f" ({'+' if abw.relativ > 0 else ''}{prozent(abw.relativ)})"
+    return text
