@@ -20,6 +20,12 @@ def tabelle(antwort):
     return [[c.value for c in z] for z in mappe.active.iter_rows()]
 
 
+def daten(t):
+    """Datenzeilen zwischen Kopf und Summenzeile (darunter folgen Hinweise und Abstimmung)."""
+    ende = next(i for i, z in enumerate(t) if z[0] == "Summe")
+    return t[1:ende]
+
+
 class Db2ZeileTest(TestCase):
     def test_kennzahlen_aus_dem_rechenbeispiel(self):
         z = Db2Zeile(
@@ -206,12 +212,12 @@ class ProdukteExcelTest(TestCase):
             ],
         )
         self.assertEqual(
-            [z[0] for z in t[1:-1]], ["A-1 · Seife", "A-2 · Kerze"]
+            [z[0] for z in daten(t)], ["A-1 · Seife", "A-2 · Kerze"]
         )  # DB2 absteigend wie die Seite
-        self.assertEqual([D(str(z[6])) for z in t[1:-1]], [D("110"), D("-30")])
+        self.assertEqual([D(str(z[6])) for z in daten(t)], [D("110"), D("-30")])
         self.assertEqual(D(str(t[1][3])), D("73.33"))
         self.assertEqual(t[1][12], "direkt")
-        summe = t[-1]
+        summe = next(z for z in t if z[0] == "Summe")
         self.assertEqual(summe[0], "Summe")
         self.assertEqual(
             (D(str(summe[1])), D(str(summe[2])), D(str(summe[6]))),
@@ -226,13 +232,13 @@ class ProdukteExcelTest(TestCase):
             "/auswertung/produkte.xlsx?periode=2026-03&sort=db2&richtung=auf"
         )
         self.assertEqual(
-            [z[0] for z in tabelle(r)[1:-1]], ["A-2 · Kerze", "A-1 · Seife"]
+            [z[0] for z in daten(tabelle(r))], ["A-2 · Kerze", "A-1 · Seife"]
         )
         markt = Kanal.objects.get(name="Markt B")
         r = self.client.get(
             f"/auswertung/produkte.xlsx?periode=2026-03&kanal={markt.pk}"
         )
-        self.assertEqual([z[0] for z in tabelle(r)[1:-1]], ["A-1 · Seife"])
+        self.assertEqual([z[0] for z in daten(tabelle(r))], ["A-1 · Seife"])
 
     def test_fehlerfaelle(self):
         self.assertEqual(

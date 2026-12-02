@@ -100,6 +100,11 @@ class Db2Zeile:
         return self.schluessel or "direkt"
 
     @property
+    def verschleiert(self) -> bool:
+        """Mindestens ein Kostentopf nutzt DB1 als Verteilschlüssel: verschleiert Verluste (T-113)."""
+        return "DB1" in [t.strip() for t in self.schluessel.split(",")]
+
+    @property
     def negativ(self) -> bool:
         return self.db2 < 0
 

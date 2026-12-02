@@ -23,6 +23,21 @@ def _faktor(wert: object, mit_ads: bool) -> Decimal | None:
     return runde(wert, 2)
 
 
+def _schluessel(z: Db2Zeile) -> str:
+    """Verteilschlüssel je Zeile; bei DB1 mit dem Hinweis (T-113); die Summenzeile hat keinen."""
+    if z.artikel_id is None:
+        return ""
+    return z.schluessel_text + (" (verschleiert Verluste)" if z.verschleiert else "")
+
+
+def _hinweise(ergebnis: Db2Ergebnis) -> list[tuple[object, ...]]:
+    """Warnungen und Abstimmung unter der Tabelle: Der Export trägt die Hinweise der Verteilung mit."""
+    texte = [f"Hinweis: {w}" for w in ergebnis.warnungen]
+    if ergebnis.abstimmung is not None:
+        texte.append(f"Abstimmung: {ergebnis.abstimmung.meldung}")
+    return [(t, *([None] * 12)) for t in texte]
+
+
 def produkte_xlsx(
     ergebnis: Db2Ergebnis, zeilen: list[Db2Zeile], blattname: str
 ) -> bytes:
@@ -46,7 +61,7 @@ def produkte_xlsx(
                 z.roas if z.conversion_wert is not None else None,
                 ergebnis.ads_verfuegbar,
             ),
-            z.schluessel_text,
+            _schluessel(z),
         )
 
     return tabelle_zu_xlsx(
@@ -65,6 +80,6 @@ def produkte_xlsx(
             Spalte("ROAS", "zahl"),
             Spalte("Verteilschlüssel"),
         ],
-        [zeile(z) for z in zeilen] + [zeile(ergebnis.summe())],
+        [zeile(z) for z in zeilen] + [zeile(ergebnis.summe())] + _hinweise(ergebnis),
         blattname=blattname,
     )

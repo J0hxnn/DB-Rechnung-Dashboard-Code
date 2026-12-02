@@ -28,6 +28,8 @@ services:
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY fehlt}
       DJANGO_ALLOWED_HOSTS: ${DOMAIN:?DOMAIN fehlt}
       DJANGO_CSRF_TRUSTED_ORIGINS: https://${DOMAIN}
+      # Proxys (CIDR, kommagetrennt), von denen die echte Client-IP aus X-Forwarded-For gilt
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12}
     healthcheck:
       test:
         - CMD
