@@ -12,51 +12,25 @@ calc/ads_abstimmung.py. Der Monatsabschluss meldet sich über `abschlusspruefung
 
 from decimal import Decimal
 
-from apps.imports.models import Artikel, Import, Periode
+from apps.imports.models import Periode
 from calc.ads_abstimmung import AdsAbstimmung, AdsBuchung, stimme_ab
 
-from .models import AdsKostensatz, FirmenebenenBuchung, ItemZuordnung
-from .zuordnung import zuordnung_fuer
-
-
-def _saetze(periode: Periode):
-    return AdsKostensatz.objects.filter(
-        datum__gte=periode.beginn,
-        datum__lte=periode.ende,
-        import_lauf__status=Import.Status.UEBERNOMMEN,
-    )
+from .rechnung import einordne_saetze
 
 
 def buchungen_der_periode(
     periode: Periode,
 ) -> tuple[dict[str, Decimal], list[AdsBuchung]]:
-    """Kostensätze (id -> netto) und ihre Zuordnung als Buchungen."""
-    firma = {
-        (f.plattform, f.konto, f.kampagne)
-        for f in FirmenebenenBuchung.objects.filter(periode=periode)
-    }
-    items = {
-        (z.plattform, z.item_id): z.artikel.artikelnummer
-        for z in ItemZuordnung.objects.select_related("artikel")
-    }
+    """Kostensätze (id -> netto) und ihre Zuordnung als Buchungen.
+
+    Die Einordnung selbst steht an einer Stelle: `apps.ads.rechnung.einordne_saetze`.
+    """
     saetze: dict[str, Decimal] = {}
     buchungen: list[AdsBuchung] = []
-    for s in _saetze(periode):
-        sid = str(s.pk)
-        saetze[sid] = s.kosten_netto
-        if s.item_id and (s.plattform, s.item_id) in items:
-            art, ziel = "direkt", items[(s.plattform, s.item_id)]
-        elif z := zuordnung_fuer(s.plattform, s.konto, s.kampagne, s.datum):
-            topf = z.topf
-            if isinstance(topf, Artikel):
-                art, ziel = "direkt", topf.artikelnummer
-            else:
-                art, ziel = "geschluesselt", str(topf)
-        elif (s.plattform, s.konto, s.kampagne) in firma:
-            art, ziel = "firma", "Firmenebene"
-        else:
-            art, ziel = "nicht_zugeordnet", f"{s.plattform}/{s.kampagne}"
-        buchungen.append(AdsBuchung(sid, art, ziel, s.kosten_netto))
+    for e in einordne_saetze(periode):
+        sid = str(e.satz.pk)
+        saetze[sid] = e.satz.kosten_netto
+        buchungen.append(AdsBuchung(sid, e.art, e.ziel, e.satz.kosten_netto))
     return saetze, buchungen
 
 
