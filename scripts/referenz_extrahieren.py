@@ -1,4 +1,4 @@
-"""Referenzmonate aus der Excel RETOUREN_OVERVIEW extrahieren (T-003, T-058).
+"""Referenzmonate aus der Excel DB-Excel extrahieren (T-003, T-058).
 
 Schreibt je Monat einen Ordner mit ``parameter.csv``, ``vorgaenge.csv`` und ``erwartet.csv``
 im Format von ``calc/abgleich_vorgaenge.py``. Die Excel-Werte der Zeilen (gespeicherte

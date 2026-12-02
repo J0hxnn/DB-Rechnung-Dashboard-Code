@@ -5,6 +5,8 @@ name: pr-regeln
 on:
   pull_request:
     types: [opened, edited, synchronize]
+permissions:
+  contents: read
 concurrency:
   group: pr-regeln-${{ github.event.pull_request.number }}
   cancel-in-progress: true

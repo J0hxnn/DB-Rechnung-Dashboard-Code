@@ -1,8 +1,9 @@
 # Gemeinsame Funktionen für deploy.sh und rollback.sh (wird mit `.` eingebunden).
-# Zielordner auf dem Server: /home/johann/projekte/controlling (Compose-Dateien, .env, .deploy/).
-# DEPLOY_DIR überschreibt ihn (CI, lokale Proben).
+# Zielordner auf dem Server (Compose-Dateien, .env, .deploy/): DEPLOY_DIR muss gesetzt sein,
+# es gibt keinen Standard (CI und Proben setzen ihn auf $PWD).
 
-DEPLOY_DIR="${DEPLOY_DIR:-/home/johann/projekte/controlling}"
+DEPLOY_DIR="${DEPLOY_DIR:-}"
+[ -n "$DEPLOY_DIR" ] || { echo "DEPLOY_DIR fehlt (Zielordner, z. B. DEPLOY_DIR=<projektordner>)" >&2; exit 2; }
 [ -d "$DEPLOY_DIR" ] || { echo "Zielordner $DEPLOY_DIR fehlt (DEPLOY_DIR setzen)" >&2; exit 2; }
 cd "$DEPLOY_DIR"
 
