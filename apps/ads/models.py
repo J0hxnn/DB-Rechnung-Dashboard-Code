@@ -161,3 +161,73 @@ class ItemZuordnung(models.Model):
 
     def __str__(self) -> str:
         return f"{self.plattform} {self.item_id} → {self.artikel.artikelnummer}"
+
+
+class Verteilschluessel(models.Model):
+    """Verteilschlüssel eines Kostentopfs (T-113), gültig ab einem Datum.
+
+    Nach diesem Schlüssel werden Ads, die nicht direkt einem Produkt gehören, auf die Produkte
+    eines Kanals oder einer Produktgruppe verteilt (calc/ads_verteilung.py). Ohne Eintrag gilt
+    der Standard Nettoumsatz. Für ein Datum gilt die Zeile mit dem jüngsten `gueltig_ab` bis
+    einschließlich diesem Datum, frühere Zeilen bleiben bestehen (alte Monate ändern sich nicht).
+    DB1 als Schlüssel gibt mehr Ads auf Produkte mit hohem DB1 und verschleiert Verluste; er ist
+    nur mit ausdrücklicher Bestätigung wählbar.
+    """
+
+    class Art(models.TextChoices):
+        NETTOUMSATZ = "nettoumsatz", "Nettoumsatz (Standard)"
+        STUECKZAHL = "stueckzahl", "Stückzahl"
+        KLICKS = "klicks", "Klicks"
+        DB1 = "db1", "DB1 (Achtung: verschleiert Verluste)"
+
+    kanal = models.ForeignKey(
+        Kanal, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    artikelgruppe = models.ForeignKey(
+        Artikelgruppe,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    schluessel = models.CharField(
+        max_length=20, choices=Art.choices, default=Art.NETTOUMSATZ
+    )
+    gueltig_ab = models.DateField()
+
+    class Meta:
+        ordering = ("gueltig_ab",)
+        verbose_name = "Verteilschlüssel"
+        verbose_name_plural = "Verteilschlüssel"
+        constraints = (
+            models.CheckConstraint(
+                condition=(
+                    models.Q(kanal__isnull=False, artikelgruppe__isnull=True)
+                    | models.Q(kanal__isnull=True, artikelgruppe__isnull=False)
+                ),
+                name="verteilschluessel_genau_ein_topf",
+            ),
+            models.UniqueConstraint(
+                fields=["kanal", "gueltig_ab"],
+                condition=models.Q(kanal__isnull=False),
+                name="verteilschluessel_kanal_gueltig_ab",
+            ),
+            models.UniqueConstraint(
+                fields=["artikelgruppe", "gueltig_ab"],
+                condition=models.Q(artikelgruppe__isnull=False),
+                name="verteilschluessel_gruppe_gueltig_ab",
+            ),
+        )
+
+    @property
+    def topf(self) -> Kanal | Artikelgruppe:
+        topf = self.kanal or self.artikelgruppe
+        assert topf is not None  # durch die CheckConstraint gesichert
+        return topf
+
+    @property
+    def schluessel_anzeige(self) -> str:
+        return self.Art(self.schluessel).label
+
+    def __str__(self) -> str:
+        return f"{self.topf} ab {self.gueltig_ab}: {self.schluessel_anzeige}"
