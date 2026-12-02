@@ -27,6 +27,17 @@ def prozent(wert):
     return f"{'−' if wert < 0 else ''}{text} %"
 
 
+@register.filter
+def faktor(wert):
+    """4 -> '4,00' (Verhältniszahl wie POAS oder ROAS); NV -> 'n. v.', None -> '–'."""
+    if wert is None:
+        return "–"
+    if not isinstance(wert, Decimal):
+        return "n. v."
+    text = f"{abs(wert):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"{'−' if wert < 0 else ''}{text}"
+
+
 @register.simple_tag
 def zeige(wert, art):
     """Wert je nach Art als Geld oder Prozent; None = keine Daten, NV = nicht verfügbar."""
