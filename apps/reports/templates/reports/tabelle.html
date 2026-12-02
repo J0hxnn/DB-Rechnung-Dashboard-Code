@@ -18,6 +18,7 @@
         <input type="search" name="artikel" id="artikel" value="{{ p.artikel }}" maxlength="100"></div>
       <button class="knopf" type="submit">Anzeigen</button>
       {% if tabelle %}<a class="knopf" href="{% url 'tabelle_export' %}?{{ request.GET.urlencode }}">Excel-Export</a>{% endif %}
+      <a href="{% url 'ueberblick' %}?{{ request.GET.urlencode }}">Überblick Kanal × Land</a>
     </form>
   </div>
   {% if not p.perioden %}<p class="leer">Noch keine Periode mit Daten.</p>{% endif %}

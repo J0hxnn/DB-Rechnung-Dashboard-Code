@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load static zahlen %}
+{% block titel %}Überblick Kanal × Land · Controlling{% endblock %}
+{% block inhalt %}
+<link rel="stylesheet" href="{% static 'tabelle.css' %}">
+<section class="band" id="kopf"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Auswertung · wie das Excel-Blatt „Überblick“</span>
+    <h1>Überblick Kanal × Land</h1>
+    <form class="filterzeile" method="get">
+      <div><label for="von">Von</label>
+        <select name="von" id="von">{% for x in perioden_liste %}<option value="{{ x }}"{% if x == p.von %} selected{% endif %}>{{ x }}</option>{% endfor %}</select></div>
+      <div><label for="bis">Bis</label>
+        <select name="bis" id="bis">{% for x in perioden_liste %}<option value="{{ x }}"{% if x == p.bis %} selected{% endif %}>{{ x }}</option>{% endfor %}</select></div>
+      <div><label for="kanal">Kanal</label>
+        <select name="kanal" id="kanal"><option value="">Alle</option>{% for k in kanaele %}<option value="{{ k.pk }}"{% if k.pk == p.kanal_id %} selected{% endif %}>{{ k.name }}</option>{% endfor %}</select></div>
+      <div><label for="artikel">Artikel</label>
+        <input type="search" name="artikel" id="artikel" value="{{ p.artikel }}" maxlength="100"></div>
+      <button class="knopf" type="submit">Anzeigen</button>
+      <a href="{% url 'tabelle' %}?{{ request.GET.urlencode }}">Monatstabelle</a>
+    </form>
+  </div>
+  {% if not p.perioden %}<p class="leer">Noch keine Periode mit Daten.</p>{% endif %}
+  {% if blockiert %}<p class="blockiert">{{ blockiert }}</p>{% endif %}
+  {% if ueberblick %}<p class="lead">Das Land eines Belegs kommt aus den SLS-Rechnungen (Auftragsnummer = Vorgangs-Belegnummer); ohne Rechnung steht der Beleg unter „unbekannt“. Verhältnisse in der Summenzeile und -spalte sind Summe DB durch Summe der Anzahl.</p>{% endif %}
+</div></section>
+{% for block in ueberblick.bloecke %}
+<section class="band" id="{{ block.schluessel }}"><div class="spalte"><div class="panel">
+  <div class="tabellenhuelle">
+  <table data-block="{{ block.schluessel }}">
+    <caption><h2>{{ block.titel }}</h2> <a class="knopf" href="{% url 'ueberblick_export' %}?{{ request.GET.urlencode }}{% if request.GET %}&amp;{% endif %}block={{ block.schluessel }}">Excel</a></caption>
+    <thead><tr><th scope="col">Kanal</th>{% for land in ueberblick.laender %}<th scope="col">{{ land }}</th>{% endfor %}<th scope="col">Summe</th></tr></thead>
+    <tbody>
+    {% for z in block.zeilen %}
+      <tr><th scope="row">{{ z.kanal }}</th>{% for w in z.werte %}<td class="zahl{% if w is not None and w < 0 %} negativ{% endif %}">{% if w is None %}{% elif block.art == "geld" %}{{ w|euro }}{% else %}{{ w|ganzzahl }}{% endif %}</td>{% endfor %}<td class="zahl{% if z.summe is not None and z.summe < 0 %} negativ{% endif %}">{% if z.summe is None %}{% elif block.art == "geld" %}{{ z.summe|euro }}{% else %}{{ z.summe|ganzzahl }}{% endif %}</td></tr>
+    {% empty %}
+      <tr><td colspan="{{ ueberblick.laender|length|add:2 }}" class="leer">Keine Daten für diese Auswahl.</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><th scope="row">{{ block.summenzeile.kanal }}</th>{% for w in block.summenzeile.werte %}<td class="zahl">{% if w is None %}{% elif block.art == "geld" %}{{ w|euro }}{% else %}{{ w|ganzzahl }}{% endif %}</td>{% endfor %}<td class="zahl">{% if block.summenzeile.summe is None %}{% elif block.art == "geld" %}{{ block.summenzeile.summe|euro }}{% else %}{{ block.summenzeile.summe|ganzzahl }}{% endif %}</td></tr></tfoot>
+  </table>
+  </div>
+</div></div></section>
+{% endfor %}
+{% endblock %}
