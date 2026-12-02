@@ -39,6 +39,13 @@ ANZEIGE = {
         ("Item", "item_id", False),
         ("Kosten netto", "kosten", True),
     ),
+    "sls": (
+        ("Datum", "historydatum", False),
+        ("Beleg", "belegnummer", False),
+        ("Land", "land", False),
+        ("Artikel", "anzahl_artikel", True),
+        ("Gesamt", "gesamt", True),
+    ),
 }
 STATUS_FILTER = ("ok", "warnung", "fehler")
 
