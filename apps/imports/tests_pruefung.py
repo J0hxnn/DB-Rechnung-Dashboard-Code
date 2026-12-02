@@ -18,7 +18,7 @@ STAMM = {"artikel": {"A-100", "A-200"}}
 def lade(name, stamm=STAMM):
     tabelle = lese_csv_text(dekodiere((FIXTURES / name).read_bytes())[0])
     zuordnung = schlage_zuordnung_vor(tabelle[0])
-    return pruefe_tabelle(tabelle, zuordnung, stamm)
+    return pruefe_tabelle(tabelle, zuordnung, stamm, standard_basis="netto")
 
 
 class Testdateien(SimpleTestCase):
@@ -91,13 +91,13 @@ class Regeln(SimpleTestCase):
 
     def test_pflichtfeld_leer(self):
         tab = [["Datum", "Betrag"], ["01.03.2026", ""]]
-        e = pruefe_tabelle(tab, schlage_zuordnung_vor(tab[0]))
+        e = pruefe_tabelle(tab, schlage_zuordnung_vor(tab[0]), standard_basis="netto")
         self.assertTrue(e.blockiert)
         self.assertEqual(e.meldungen[0].kategorie, "pflichtfeld")
 
     def test_float_zelle_ohne_rundung(self):
         tab = [["Datum", "Betrag"], ["01.03.2026", 0.1]]
-        e = pruefe_tabelle(tab, schlage_zuordnung_vor(tab[0]))
+        e = pruefe_tabelle(tab, schlage_zuordnung_vor(tab[0]), standard_basis="netto")
         self.assertEqual(e.zeilen[0]["werte"]["betrag"], Decimal("0.1"))
 
     def test_steuersatz_prozent(self):
@@ -106,7 +106,7 @@ class Regeln(SimpleTestCase):
             ["01.03.2026", "1", "19 %"],
             ["01.03.2026", "1", "0,19"],
         ]
-        e = pruefe_tabelle(tab, schlage_zuordnung_vor(tab[0]))
+        e = pruefe_tabelle(tab, schlage_zuordnung_vor(tab[0]), standard_basis="netto")
         self.assertEqual(e.zeilen[0]["werte"]["steuersatz"], Decimal("0.19"))
         self.assertEqual(e.zeilen[1]["werte"]["steuersatz"], Decimal("0.19"))
 
@@ -115,14 +115,14 @@ class Regeln(SimpleTestCase):
 
     def test_kurze_zeile_wird_aufgefuellt(self):
         tab = [["Datum", "Betrag"], ["01.03.2026"]]
-        e = pruefe_tabelle(tab, schlage_zuordnung_vor(tab[0]))
+        e = pruefe_tabelle(tab, schlage_zuordnung_vor(tab[0]), standard_basis="netto")
         self.assertEqual(e.meldungen[0].kategorie, "pflichtfeld")
 
 
 class Gruppierung(SimpleTestCase):
     def test_fehler_gruppiert_und_gezaehlt(self):
         tab = [["Datum", "Betrag"]] + [["01.03.2026", "x"]] * 3 + [["01.03.2026", "y"]]
-        e = pruefe_tabelle(tab, schlage_zuordnung_vor(tab[0]))
+        e = pruefe_tabelle(tab, schlage_zuordnung_vor(tab[0]), standard_basis="netto")
         gruppen = dict(e.gruppen())
         self.assertEqual(sum(gruppen.values()), 4)
         self.assertEqual(len(gruppen), 1)
@@ -135,3 +135,33 @@ class Gruppierung(SimpleTestCase):
         self.assertEqual(zeilen[0][:4], ("Zeile", "Spalte", "Wert", "Schwere"))
         self.assertEqual(len(zeilen) - 1, len(e.meldungen))
         self.assertEqual(zeilen[1][0], 2)
+
+
+class BasisRegel(SimpleTestCase):
+    def test_fehlt_basis_ueberall_blockiert(self):
+        tab = [["Datum", "Betrag"], ["01.03.2026", "1"]]
+        e = pruefe_tabelle(tab, schlage_zuordnung_vor(tab[0]))
+        self.assertTrue(e.blockiert)
+        self.assertIn("Basis", e.meldungen[0].text)
+
+    def test_basis_aus_vorlage(self):
+        tab = [["Datum", "Betrag"], ["01.03.2026", "1"]]
+        e = pruefe_tabelle(tab, schlage_zuordnung_vor(tab[0]), standard_basis="brutto")
+        self.assertFalse(e.blockiert)
+        self.assertEqual(e.zeilen[0]["werte"]["basis"], "brutto")
+
+    def test_basis_aus_spalte_hat_vorrang(self):
+        tab = [["Datum", "Betrag", "Basis"], ["01.03.2026", "1", "netto"]]
+        e = pruefe_tabelle(tab, schlage_zuordnung_vor(tab[0]), standard_basis="brutto")
+        self.assertEqual(e.zeilen[0]["werte"]["basis"], "netto")
+
+    def test_leere_basiszelle_ohne_vorlage_ist_fehler(self):
+        tab = [["Datum", "Betrag", "Basis"], ["01.03.2026", "1", ""]]
+        e = pruefe_tabelle(tab, schlage_zuordnung_vor(tab[0]))
+        self.assertTrue(e.blockiert)
+        self.assertEqual(e.meldungen[0].kategorie, "pflichtfeld")
+
+    def test_ungueltige_basis(self):
+        tab = [["Datum", "Betrag", "Basis"], ["01.03.2026", "1", "xyz"]]
+        e = pruefe_tabelle(tab, schlage_zuordnung_vor(tab[0]), standard_basis="netto")
+        self.assertTrue(e.blockiert)

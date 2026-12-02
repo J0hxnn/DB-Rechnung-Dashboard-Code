@@ -13,6 +13,8 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
+from calc.zeit import lokalisiere
+
 from .formate import lese_csv_text
 from .kodierung import dekodiere
 from .lesen import lese_xlsx
@@ -63,12 +65,13 @@ def stammdatenbestand():
 
 
 def _ermittle_zuordnung(kopf, zuordnung, vorlagen):
+    """Liefert (Zuordnung, Vorlagenname, Basis der Vorlage)."""
     if zuordnung is not None:
-        return zuordnung, ""
+        return zuordnung, "", ""
     vorlage = erkenne_vorlage(kopf, vorlagen)
     if vorlage is not None:
-        return uebertrage_zuordnung(vorlage, kopf), vorlage.quelle
-    return schlage_zuordnung_vor(kopf), ""
+        return uebertrage_zuordnung(vorlage, kopf), vorlage.quelle, vorlage.basis
+    return schlage_zuordnung_vor(kopf), "", ""
 
 
 def _meldung_dict(m):
@@ -83,9 +86,11 @@ def _meldung_dict(m):
     }
 
 
-def _fuelle_vorschau(imp, tabelle, zuordnung):
+def _fuelle_vorschau(imp, tabelle, zuordnung, standard_basis=None):
     """Prüft die Tabelle und ersetzt die Staging-Zeilen dieses Imports."""
-    erg = pruefe_tabelle(tabelle, zuordnung, stammdatenbestand())
+    erg = pruefe_tabelle(
+        tabelle, zuordnung, stammdatenbestand(), standard_basis=standard_basis
+    )
     imp.vorschau_zeilen.all().delete()
     kopf = [str(k).strip() for k in tabelle[0]] if tabelle else []
     zeilen, summe = [], Decimal(0)
@@ -155,15 +160,27 @@ def _fuelle_vorschau(imp, tabelle, zuordnung):
 
 @transaction.atomic
 def starte_import(
-    datei, dateiname, periode, kanal, nutzer, quelle="", zuordnung=None, vorlagen=()
+    datei,
+    dateiname,
+    periode,
+    kanal,
+    nutzer,
+    quelle="",
+    zuordnung=None,
+    vorlagen=(),
+    standard_basis=None,
 ):
-    """Stufe 1: Datei prüfen, speichern, Vorschau erzeugen. Keine Produktivdaten."""
+    """Stufe 1: Datei prüfen, speichern, Vorschau erzeugen. Keine Produktivdaten.
+
+    Die Basis (netto/brutto) kommt aus der Spalte, aus der Vorlage der Quelle oder
+    aus `standard_basis`; fehlt sie überall, blockiert ein Fehler die Übernahme.
+    """
     geprueft = pruefe_upload(datei, dateiname)
     hash_ = datei_hash(datei)
     pfad = speichere_upload(datei, geprueft.art)
     tabelle = lese_tabelle(pfad, geprueft.art)
     kopf = [str(k).strip() for k in tabelle[0]] if tabelle else []
-    zuordnung, vorlage = _ermittle_zuordnung(kopf, zuordnung, vorlagen)
+    zuordnung, vorlage, vorlagen_basis = _ermittle_zuordnung(kopf, zuordnung, vorlagen)
     imp = Import.objects.create(
         periode=periode,
         kanal=kanal,
@@ -175,23 +192,23 @@ def starte_import(
         status=Import.Status.VORSCHAU,
         vorlage=vorlage,
     )
-    _fuelle_vorschau(imp, tabelle, zuordnung)
+    _fuelle_vorschau(imp, tabelle, zuordnung, vorlagen_basis or standard_basis)
     return imp
 
 
 @transaction.atomic
-def neu_pruefen(imp, zuordnung=None):
+def neu_pruefen(imp, zuordnung=None, standard_basis=None):
     """Vorschau aus der gespeicherten Datei neu aufbauen (z. B. nach „jetzt anlegen“)."""
     if imp.status != Import.Status.VORSCHAU:
         raise ImportFehler("Nur eine Vorschau kann neu geprüft werden.")
     art = "xlsx" if imp.datei_pfad.endswith(".xlsx") else "csv"
     tabelle = lese_tabelle(imp.datei_pfad, art)
     kopf = [str(k).strip() for k in tabelle[0]] if tabelle else []
-    zuordnung, _ = _ermittle_zuordnung(kopf, zuordnung, ())
-    return _fuelle_vorschau(imp, tabelle, zuordnung)
+    zuordnung, _, _ = _ermittle_zuordnung(kopf, zuordnung, ())
+    return _fuelle_vorschau(imp, tabelle, zuordnung, standard_basis)
 
 
-def lege_stammdaten_an(imp):
+def lege_stammdaten_an(imp, standard_basis=None):
     """„Jetzt anlegen“: unbekannte Artikel/Kanäle/Kostenarten der Vorschau anlegen, dann neu prüfen."""
     with transaction.atomic():
         for z in imp.vorschau_zeilen.filter(status=Importzeile.Status.FEHLER):
@@ -207,11 +224,11 @@ def lege_stammdaten_an(imp):
                 Kanal.objects.get_or_create(name=werte["kanal"])
             if werte.get("kostenart"):
                 Kostenart.objects.get_or_create(name=werte["kostenart"])
-        return neu_pruefen(imp)
+        return neu_pruefen(imp, standard_basis=standard_basis)
 
 
 @transaction.atomic
-def uebernehme(imp, standard_basis="netto"):
+def uebernehme(imp):
     """Stufe 2: Vorschau übernehmen. Alles oder nichts, in einer Transaktion."""
     imp = Import.objects.select_for_update().get(pk=imp.pk)
     if imp.status != Import.Status.VORSCHAU:
@@ -231,17 +248,21 @@ def uebernehme(imp, standard_basis="netto"):
             continue
         w = z.rohwerte["werte"]
         tag = dt.date.fromisoformat(w["belegzeit"])
+        if w.get("basis") not in ("netto", "brutto"):
+            raise ImportFehler(f"Zeile {z.zeile_nr}: Die Basis (netto/brutto) fehlt.")
         neu.append(
             Datenzeile(
                 import_lauf=imp,
                 zeile_nr=z.zeile_nr,
                 bestellnummer=w.get("bestellnummer", ""),
-                belegzeit=timezone.make_aware(dt.datetime.combine(tag, dt.time.min)),
+                belegzeit=lokalisiere(
+                    dt.datetime.combine(tag, dt.time.min)
+                ),  # 00:00 Berlin
                 kanal=kanaele[w["kanal"]] if w.get("kanal") else imp.kanal,
                 artikel=artikel[w["artikel"]] if w.get("artikel") else None,
                 kostenart=kostenarten[w["kostenart"]] if w.get("kostenart") else None,
                 betrag=Decimal(w["betrag"]),
-                basis=w.get("basis") or standard_basis,
+                basis=w["basis"],
                 steuersatz=Decimal(w["steuersatz"]) if w.get("steuersatz") else None,
                 menge=Decimal(w["menge"]) if w.get("menge") else None,
             )

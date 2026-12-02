@@ -75,8 +75,18 @@ def betrag_aus_zelle(roh):
     return g.wert, g.warnungen
 
 
-def pruefe_tabelle(tabelle, zuordnung, stammdaten=None, pflichtfelder=PFLICHTFELDER):
+def pruefe_tabelle(
+    tabelle,
+    zuordnung,
+    stammdaten=None,
+    pflichtfelder=PFLICHTFELDER,
+    standard_basis=None,
+):
     """Prüft die Tabelle. `stammdaten`: {"artikel": {...}, "kanal": {...}, "kostenart": {...}}.
+
+    `standard_basis` ("netto"/"brutto") kommt aus der Vorlage der Quelle. Die Basis
+    steht in der Spalte „Basis“ oder in der Vorlage; fehlt beides, ist das ein
+    blockierender Fehler (kein stiller Standard).
 
     Ist für ein Stammdatenfeld kein Bestand übergeben, wird es nicht geprüft.
     """
@@ -102,6 +112,21 @@ def pruefe_tabelle(tabelle, zuordnung, stammdaten=None, pflichtfelder=PFLICHTFEL
                     "struktur",
                 )
             )
+    basis_spalte = zuordnung.get("basis")
+    if (basis_spalte is None or basis_spalte not in kopf) and standard_basis not in (
+        "netto",
+        "brutto",
+    ):
+        erg.meldungen.append(
+            Meldung(
+                None,
+                "basis",
+                "",
+                "Die Basis (netto/brutto) fehlt: weder Spalte „Basis“ noch Vorlage der Quelle legen sie fest.",
+                FEHLER,
+                "struktur",
+            )
+        )
     if erg.blockiert:
         return erg
     index = {
@@ -142,7 +167,9 @@ def pruefe_tabelle(tabelle, zuordnung, stammdaten=None, pflichtfelder=PFLICHTFEL
 
         for feld in index:
             wert = hole(feld)
-            if feld in pflichtfelder and _text(wert) == "":
+            if feld == "basis" and _text(wert) == "" and standard_basis:
+                continue  # Basis kommt aus der Vorlage
+            if (feld in pflichtfelder or feld == "basis") and _text(wert) == "":
                 melde(feld, wert, "Pflichtfeld ist leer.", FEHLER, "pflichtfeld")
                 continue
             if _text(wert) == "":
@@ -215,6 +242,12 @@ def pruefe_tabelle(tabelle, zuordnung, stammdaten=None, pflichtfelder=PFLICHTFEL
                 else:
                     gesehen[schluessel] = nr
 
+        if (
+            standard_basis
+            and "basis" not in werte
+            and not any(m.schwere == FEHLER for m in meld)
+        ):
+            werte["basis"] = standard_basis
         status = (
             FEHLER
             if any(m.schwere == FEHLER for m in meld)

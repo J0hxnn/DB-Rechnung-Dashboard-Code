@@ -130,10 +130,13 @@ class Vorlage:
     quelle: str  # z. B. "Avocado Store"
     spalten: frozenset  # Signatur der Spaltenköpfe
     zuordnung: tuple  # ((Zielfeld, Spaltenname), ...), hashbar
+    basis: str = ""  # "netto" | "brutto" | "" (aus Spalte)
 
     @classmethod
-    def erstelle(cls, quelle, spaltennamen, zuordnung):
-        return cls(quelle, signatur(spaltennamen), tuple(sorted(zuordnung.items())))
+    def erstelle(cls, quelle, spaltennamen, zuordnung, basis=""):
+        return cls(
+            quelle, signatur(spaltennamen), tuple(sorted(zuordnung.items())), basis
+        )
 
     def zuordnung_dict(self):
         return dict(self.zuordnung)

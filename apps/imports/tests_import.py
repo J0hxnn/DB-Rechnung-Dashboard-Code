@@ -1,8 +1,10 @@
 import io
 import tempfile
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -13,6 +15,7 @@ from openpyxl import load_workbook
 from . import services
 from .models import Artikel, Datenzeile, Import, Importzeile, Kanal, Periode
 
+BERLIN = ZoneInfo("Europe/Berlin")
 CSV = (
     "Bestellnummer;Bestelldatum;Artikelnummer;Nettoumsatz;Anzahl\n"
     "B-1;01.03.2026;A-100;1.234,56;2\n"
@@ -33,9 +36,15 @@ class ImportTestBasis(TestCase):
         Artikel.objects.create(artikelnummer="A-100", bezeichnung="Eins")
         Artikel.objects.create(artikelnummer="A-200", bezeichnung="Zwei")
 
-    def starte(self, text=CSV, name="export.csv"):
+    def starte(self, text=CSV, name="export.csv", **kwargs):
+        kwargs.setdefault("standard_basis", "netto")
         return services.starte_import(
-            io.BytesIO(text.encode()), name, self.periode, self.kanal, self.nutzer
+            io.BytesIO(text.encode()),
+            name,
+            self.periode,
+            self.kanal,
+            self.nutzer,
+            **kwargs,
         )
 
 
@@ -98,7 +107,7 @@ class StufeZwei(ImportTestBasis):
         self.assertEqual(z.basis, "netto")
         self.assertEqual(z.artikel.artikelnummer, "A-100")
         self.assertEqual(z.kanal, self.kanal)
-        self.assertEqual(z.belegzeit.date().isoformat(), "2026-03-01")
+        self.assertEqual(z.belegzeit, datetime(2026, 3, 1, 0, 0, tzinfo=BERLIN))
 
     def test_fehler_sperren_die_uebernahme(self):
         imp = self.starte(CSV_FEHLER)
@@ -214,3 +223,35 @@ class Oberflaeche(ImportTestBasis):
         r = self.client.get(reverse("imports:fehlerliste", args=[imp.pk]))
         wb = load_workbook(io.BytesIO(r.content))
         self.assertEqual(len(list(wb["Meldungen"].iter_rows())) - 1, 1)
+
+
+class BasisUndZeit(ImportTestBasis):
+    def test_ohne_basis_kein_stiller_standard(self):
+        imp = self.starte(standard_basis=None)
+        self.assertGreaterEqual(imp.zeilen_fehler, 1)
+        with self.assertRaises(services.ImportFehler):
+            services.uebernehme(imp)
+        self.assertEqual(Datenzeile.objects.count(), 0)
+
+    def test_basis_aus_vorlage_der_quelle(self):
+        from .spalten import Vorlage, schlage_zuordnung_vor
+
+        kopf = CSV.splitlines()[0].split(";")
+        vorlage = Vorlage.erstelle(
+            "Avocado Store", kopf, schlage_zuordnung_vor(kopf), basis="brutto"
+        )
+        imp = self.starte(standard_basis=None, vorlagen=[vorlage])
+        self.assertEqual(imp.zeilen_fehler, 0)
+        services.uebernehme(imp)
+        self.assertEqual({z.basis for z in Datenzeile.objects.all()}, {"brutto"})
+
+    def test_datum_ohne_uhrzeit_ist_mitternacht_berlin(self):
+        imp = self.starte("Datum;Betrag\n15.07.2026;1\n15.01.2026;1\n")
+        services.uebernehme(imp)
+        sommer = Datenzeile.objects.get(zeile_nr=2).belegzeit
+        winter = Datenzeile.objects.get(zeile_nr=3).belegzeit
+        self.assertEqual(sommer.utcoffset().total_seconds(), 0)  # gespeichert in UTC
+        self.assertEqual(sommer, datetime(2026, 7, 15, 0, 0, tzinfo=BERLIN))
+        self.assertEqual(winter, datetime(2026, 1, 15, 0, 0, tzinfo=BERLIN))
+        self.assertEqual(sommer.astimezone(BERLIN).hour, 0)
+        self.assertEqual(winter.astimezone(BERLIN).hour, 0)
