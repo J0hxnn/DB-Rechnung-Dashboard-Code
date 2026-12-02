@@ -38,10 +38,12 @@ def entschaerfen(text: str) -> str:
     return "'" + text if text.startswith(_FORMEL_ANFANG) else text
 
 
-def _als_excel_zahl(wert: Decimal) -> float:
+def _als_excel_zahl(
+    wert: Decimal,
+) -> float:  # float-ok: Excel speichert Zahlen als Double
     if not wert.is_finite():
         raise ValueError(f"Keine endliche Zahl: {wert}")
-    zahl = float(wert)
+    zahl = float(wert)  # float-ok: nur zur Ausgabe, exakt per Decimal(repr()) geprüft
     if Decimal(repr(zahl)) != wert:
         raise ValueError(
             f"Wert {wert} ist in Excel nicht exakt darstellbar (mehr als 15 Stellen)"
