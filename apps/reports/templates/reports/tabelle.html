@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load static zahlen tabellen %}
+{% block titel %}Tabelle · Controlling{% endblock %}
+{% block inhalt %}
+<link rel="stylesheet" href="{% static 'tabelle.css' %}">
+<section class="band" id="kopf"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Auswertung</span>
+    <h1>Monatstabelle</h1>
+    <form class="filterzeile" method="get">
+      <div><label for="von">Von</label>
+        <select name="von" id="von">{% for x in perioden_liste %}<option value="{{ x }}"{% if x == p.von %} selected{% endif %}>{{ x }}</option>{% endfor %}</select></div>
+      <div><label for="bis">Bis</label>
+        <select name="bis" id="bis">{% for x in perioden_liste %}<option value="{{ x }}"{% if x == p.bis %} selected{% endif %}>{{ x }}</option>{% endfor %}</select></div>
+      <div><label for="kanal">Kanal</label>
+        <select name="kanal" id="kanal"><option value="">Alle</option>{% for k in kanaele %}<option value="{{ k.pk }}"{% if k.pk == p.kanal_id %} selected{% endif %}>{{ k.name }}</option>{% endfor %}</select></div>
+      <div><label for="artikel">Artikel</label>
+        <input type="search" name="artikel" id="artikel" value="{{ p.artikel }}" maxlength="100"></div>
+      <button class="knopf" type="submit">Anzeigen</button>
+      {% if tabelle %}<a class="knopf" href="{% url 'tabelle_export' %}?{{ request.GET.urlencode }}">Excel-Export</a>{% endif %}
+    </form>
+  </div>
+  {% if not p.perioden %}<p class="leer">Noch keine Periode mit Daten.</p>{% endif %}
+  {% if blockiert %}<p class="blockiert">{{ blockiert }}</p>{% endif %}
+</div></section>
+{% if tabelle %}
+<section class="band"><div class="spalte"><div class="panel">
+  <div class="tabellenhuelle">
+  <table>
+    <thead><tr>
+      {% for s in tabelle.spalten %}<th scope="col"><a href="?{% for k, v in request.GET.items %}{% if k != 'sort' and k != 'richtung' %}{{ k }}={{ v|urlencode }}&amp;{% endif %}{% endfor %}sort={{ s.key|urlencode }}{% if p.sortierung == s.key and not p.absteigend %}&amp;richtung=ab{% endif %}">{{ s.titel }}{% if p.sortierung == s.key %} {% if p.absteigend %}↓{% else %}↑{% endif %}{% endif %}</a></th>{% endfor %}
+    </tr></thead>
+    <tbody>
+    {% for zeile in tabelle.anzeige_zeilen %}
+      <tr>{% for art, wert in zeile %}{% if art == 'geld' %}<td class="zahl{% if wert < 0 %} negativ{% endif %}">{{ wert|euro }}</td>{% elif art == 'zahl' %}<td class="zahl">{{ wert|menge }}</td>{% else %}<td>{{ wert }}</td>{% endif %}{% endfor %}</tr>
+    {% empty %}
+      <tr><td colspan="{{ tabelle.spalten|length }}" class="leer">Keine Daten für diese Auswahl.</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr>{% for art, wert in tabelle.anzeige_summe %}{% if art == 'geld' %}<td class="zahl">{{ wert|euro }}</td>{% elif art == 'zahl' %}<td class="zahl">{{ wert|menge }}</td>{% else %}<td>{{ wert }}</td>{% endif %}{% endfor %}</tr></tfoot>
+  </table>
+  </div>
+</div></div></section>
+{% endif %}
+{% endblock %}
