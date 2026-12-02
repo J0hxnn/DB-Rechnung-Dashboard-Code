@@ -1,0 +1,16 @@
+# Vorlage (T-077/T-078, nicht eingespielt): erstellt das Monats-Review der zuletzt abgeschlossenen Periode.
+# Der Befehl ist idempotent: Er läuft nur einmal je Periode, ein vorhandenes Review bleibt unverändert.
+# Anpassen: Verzeichnis der Compose-Datei und Pfad zu docker.
+[Unit]
+Description=Controlling-Plattform: Monats-Review erstellen
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/controlling
+ExecStart=/usr/bin/docker compose -f compose.prod.yml exec -T web python manage.py monats_review
+# Bei Fehlern (z. B. Container noch nicht bereit) nach 15 Minuten erneut versuchen, höchstens dreimal.
+Restart=on-failure
+RestartSec=15min
+StartLimitBurst=3
