@@ -4,6 +4,11 @@ from . import views, views_stufen, views_tabelle
 
 urlpatterns = [
     path(
+        "auswertung/produkte/<int:artikel_id>/ads/",
+        views.produkt_ads,
+        name="produkt_ads",
+    ),
+    path(
         "auswertung/positionen/",
         views.drilldown_positionen,
         name="drilldown_positionen",

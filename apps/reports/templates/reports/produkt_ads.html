@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% load zahlen %}
+{% block titel %}Ads {{ artikel.artikelnummer }} · Controlling{% endblock %}
+{% block inhalt %}
+<section class="band"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Produkte · Ads-Kostensätze</span>
+    <h1>{{ artikel.artikelnummer }} · {{ artikel.bezeichnung }}</h1>
+    <p class="lead">Periode {{ periode }}. <a href="{% url 'produkte' %}?periode={{ periode }}">Zurück zu allen Produkten</a></p>
+  </div>
+  {% if blockiert %}<p class="blockiert">{{ blockiert }}</p>{% endif %}
+  {% if zeile %}
+  <div class="panel" data-drilldown="summe">
+    <dl>
+      <dt>Ads direkt</dt><dd>{{ zeile.ads_direkt|euro }}</dd>
+      <dt>Ads geschlüsselt</dt><dd>{{ zeile.ads_geschluesselt|euro }}</dd>
+      <dt>Verteilschlüssel</dt><dd>{{ zeile.schluessel_text }}{% if zeile.verschleiert %} <span class="chip">verschleiert Verluste</span>{% endif %}</dd>
+      <dt>DB1</dt><dd>{{ zeile.db1|euro }}</dd>
+      <dt>DB2 (nach Ads)</dt><dd>{{ zeile.db2|euro }}</dd>
+    </dl>
+  </div>
+  {% endif %}
+  {% if detail %}
+  <div class="panel" data-drilldown="direkt">
+    <div class="huelle"><table>
+      <caption><h2>Direkt zugeordnete Kostensätze</h2></caption>
+      <thead><tr><th scope="col">Datum</th><th scope="col">Plattform</th><th scope="col">Konto</th><th scope="col">Kampagne</th><th scope="col">Item-ID</th><th scope="col">Zuordnung über</th><th scope="col">Klicks</th><th scope="col">Kosten netto</th></tr></thead>
+      <tbody>
+      {% for d in detail.direkt %}
+        <tr><td>{{ d.satz.datum|date:"d.m.Y" }}</td><td>{{ d.satz.plattform }}</td><td>{{ d.satz.konto }}</td><td>{{ d.satz.kampagne }}</td><td>{{ d.satz.item_id|default:"–" }}</td><td>{{ d.quelle }}</td><td>{{ d.satz.klicks }}</td><td>{{ d.satz.kosten_netto|euro }}</td></tr>
+      {% empty %}<tr><td colspan="8" class="leer">Keine direkt zugeordneten Kostensätze in dieser Periode.</td></tr>{% endfor %}
+      </tbody>
+      <tfoot><tr><th scope="row" colspan="7">Summe direkt</th><td>{{ detail.direkt_summe|euro }}</td></tr></tfoot>
+    </table></div>
+  </div>
+  <div class="panel" data-drilldown="toepfe">
+    <div class="huelle"><table>
+      <caption><h2>Kostentöpfe, aus denen verteilt wird</h2></caption>
+      <thead><tr><th scope="col">Kostentopf</th><th scope="col">Verteilschlüssel</th><th scope="col">Kosten des Topfs gesamt</th></tr></thead>
+      <tbody>
+      {% for t in detail.toepfe %}
+        <tr><td>{{ t.topf.art|capfirst }} {{ t.topf.name }}</td><td>{{ t.schluessel }}{% if t.schluessel == "DB1" %} <span class="chip">verschleiert Verluste</span>{% endif %}</td><td>{{ t.betrag|euro }}</td></tr>
+      {% empty %}<tr><td colspan="3" class="leer">Kein Kostentopf verteilt auf dieses Produkt.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+  {% endif %}
+</div></section>
+{% endblock %}

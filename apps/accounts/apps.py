@@ -13,6 +13,8 @@ class AccountsConfig(AppConfig):
 
         from . import security_log
 
+        # weak=False: die Handler sind lokale Funktionen; Signale halten sie sonst nur schwach
+        # und der Garbage-Collector kann sie entfernen (dann fehlen Einträge im Sicherheitsprotokoll).
         def _erfolg(sender, request, user, **kwargs):
             security_log.login_erfolgreich(request, user)
 
@@ -23,6 +25,8 @@ class AccountsConfig(AppConfig):
         def _logout(sender, request, user, **kwargs):
             security_log.logout(request, user)
 
-        user_logged_in.connect(_erfolg, dispatch_uid="security_log_login")
-        user_login_failed.connect(_fehler, dispatch_uid="security_log_fehler")
-        user_logged_out.connect(_logout, dispatch_uid="security_log_logout")
+        user_logged_in.connect(_erfolg, dispatch_uid="security_log_login", weak=False)
+        user_login_failed.connect(
+            _fehler, dispatch_uid="security_log_fehler", weak=False
+        )
+        user_logged_out.connect(_logout, dispatch_uid="security_log_logout", weak=False)

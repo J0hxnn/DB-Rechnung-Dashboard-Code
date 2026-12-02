@@ -19,6 +19,7 @@ from apps.imports.models import (
 from calc.formeln import NV
 from calc.stufen import StufenFehler
 
+from .ads_drilldown import drilldown
 from .auswertung import db_je_artikel, db_je_kanal
 from .db2 import ads_aber_negativ, db2_je_produkt, top_und_flop
 from .drilldown import SPALTEN, SPALTENNAMEN, positionen, summen
@@ -384,4 +385,33 @@ def monatsreview(request, pk=None):
         request,
         "reports/monatsreview.html",
         {"review": review, "inhalt": review.inhalt if review else None, "alle": alle},
+    )
+
+
+@login_required
+@never_cache
+def produkt_ads(request, artikel_id):
+    """Ads-Kostensätze eines Produkts in der Periode (Drill-down aus der Produktansicht)."""
+    artikel = get_object_or_404(Artikel.objects.select_related("gruppe"), pk=artikel_id)
+    periode = waehle_periode(request)
+    if periode is None:
+        raise Http404("Keine Periode")
+    try:
+        ergebnis = db2_je_produkt(periode)
+    except StufenFehler as fehler:
+        return render(
+            request,
+            "reports/produkt_ads.html",
+            {"artikel": artikel, "periode": periode, "blockiert": str(fehler)},
+        )
+    zeile = next((z for z in ergebnis.zeilen if z.artikel_id == artikel.pk), None)
+    return render(
+        request,
+        "reports/produkt_ads.html",
+        {
+            "artikel": artikel,
+            "periode": periode,
+            "zeile": zeile,
+            "detail": drilldown(periode, artikel),
+        },
     )
