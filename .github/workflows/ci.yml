@@ -20,8 +20,7 @@ jobs:
           --health-cmd "pg_isready -U db_rechnung"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      POSTGRES_PASSWORD: ci-only
-      POSTGRES_HOST: 127.0.0.1
+      DATABASE_URL: postgres://db_rechnung:ci-only@127.0.0.1:5432/db_rechnung
     steps:
       - uses: actions/checkout@v4
         with:
