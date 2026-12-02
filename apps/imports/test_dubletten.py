@@ -9,7 +9,7 @@ from django.urls import reverse
 
 from . import services
 from .models import Datenzeile, Import
-from .tests_import import CSV, ImportTestBasis
+from .test_import import CSV, ImportTestBasis
 
 
 def summe():

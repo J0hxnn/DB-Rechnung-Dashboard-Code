@@ -9,7 +9,7 @@ from django.urls import reverse
 from . import services
 from .models import Datenzeile, Kostenart
 from .spalten import Vorlage, schlage_zuordnung_vor
-from .tests_import import CSV, ImportTestBasis
+from .test_import import CSV, ImportTestBasis
 
 GEMISCHT = (
     "Bestellnummer;Datum;Artikel;Kostenart;Betrag;Menge\n"
