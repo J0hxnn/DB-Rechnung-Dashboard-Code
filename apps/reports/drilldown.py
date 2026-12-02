@@ -2,7 +2,7 @@
 
 Gleiche Regeln wie `auswertung.py` (derselbe Code für Auswahl und Netto), damit die Summe der
 Positionen exakt der angeklickten Summe entspricht: Erlös = Datenzeile ohne Kostenart,
-variable Kosten = Kostenart mit Stufe in VARIABLE_STUFEN. Fixkosten zählen nicht zum DB und
+variable Kosten = Kostenart mit variabler Stufe (auswertung.ist_variabel). Fixkosten zählen nicht zum DB und
 tauchen deshalb hier nicht auf.
 """
 
@@ -14,7 +14,7 @@ from apps.imports.stufen import pruefe_periode
 from calc.formeln import db
 from calc.rundung import runde
 
-from .auswertung import NULL, VARIABLE_STUFEN, _netto, _zeilen
+from .auswertung import NULL, _netto, _zeilen, ist_variabel
 
 SPALTEN = ("db", "erloese", "kosten")
 SPALTENNAMEN = {
@@ -51,7 +51,7 @@ def positionen(
     for z in zeilen:
         if z.kostenart is None:
             art = "erloese"
-        elif z.kostenart.stufe in VARIABLE_STUFEN:
+        elif ist_variabel(z.kostenart):
             art = "kosten"
         else:
             continue
