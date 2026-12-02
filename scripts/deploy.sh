@@ -1,7 +1,7 @@
 #!/bin/sh
 # Deploy (T-026): DB-Dump -> neues Image ziehen -> migrate -> stufen_anlegen -> Start -> Healthcheck.
 # Aufruf: scripts/deploy.sh <image>   z. B. ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>
-# Läuft im Zielordner (Standard /home/johann/projekte/controlling, DEPLOY_DIR überschreibt):
+# Läuft im Zielordner, den DEPLOY_DIR nennt (Pflicht, kein Standard):
 # dort liegen compose.prod.yml, .env (Geheimnisse, siehe .env.prod.example) und .deploy/.
 # Umgebung: COMPOSE_FILE (Standard compose.prod.yml), STATE_DIR (Standard .deploy),
 #           PULL=0 überspringt `docker compose pull` (lokal gebaute Images, CI-Probe).

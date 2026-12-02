@@ -1,6 +1,6 @@
 """Standardabgrenzung der DB-Stufen (T-108).
 
-DB1 ist der Deckungsbeitrag der Excel RETOUREN_OVERVIEW je Artikelposition (Netto behalten
+DB1 ist der Deckungsbeitrag der Excel DB-Excel je Artikelposition (Netto behalten
 abzüglich Wareneinsatz, Provision, Hinversand und Retourenkosten, siehe docs/rechenlogik.md).
 DB2 ist DB1 nach Abzug der Ads und heißt in der Oberfläche „DB2 (nach Ads)“.
 
