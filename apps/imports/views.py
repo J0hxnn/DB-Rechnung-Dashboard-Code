@@ -95,6 +95,7 @@ def vorschau(request, pk):
             "sortierung": sortierung,
             "absteigend": absteigend,
             "konflikte": konflikte,
+            "offene_zuordnungen": services.offene_zuordnungen(imp),
             "kann_uebernehmen": imp.status == Import.Status.VORSCHAU
             and not imp.zeilen_fehler
             and not konflikte.get("doppelte_datei")

@@ -22,6 +22,7 @@ from django.urls import include, path
 from django.views.generic import RedirectView
 
 from apps.accounts.views import DatenschutzView, PasswortAendernView, SiteLoginView
+from apps.imports.views_aenderungen import aenderungen
 
 urlpatterns = [
     path("login/", SiteLoginView.as_view(), name="login"),
@@ -38,6 +39,9 @@ urlpatterns = [
         ),
     ),
     path("admin/", admin.site.urls),
+    path("aenderungen/", aenderungen, name="aenderungen"),
     path("import/", include("apps.imports.urls")),
+    path("", include("apps.imports.perioden_urls")),
+    path("pflege/", include("apps.pflege.urls")),
     path("ads/", include("apps.ads.urls")),
 ]

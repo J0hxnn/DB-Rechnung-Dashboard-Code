@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block titel %}Perioden · Controlling{% endblock %}
+{% block inhalt %}
+<section class="band" id="kopf"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Verwaltung</span>
+    <h1>Perioden</h1>
+    <p class="lead">Ein abgeschlossener Monat nimmt keine Importe und keine Stammdaten-Änderungen mit Wirkung mehr an. Wiederöffnen braucht eine Begründung und wird protokolliert.</p>
+  </div>
+  {% for m in messages %}<p class="{% if m.tags == 'error' %}blockiert{% else %}hinweis{% endif %}" role="status">{{ m }}</p>{% endfor %}
+</div></section>
+<section class="band" id="liste"><div class="spalte"><div class="panel">
+  <div class="huelle">
+  <table>
+    <caption><h2>Alle Perioden</h2></caption>
+    <thead><tr><th scope="col">Periode</th><th scope="col">Status</th><th scope="col">Letzter Vorgang</th><th scope="col">Aktion</th></tr></thead>
+    <tbody>
+    {% for z in liste %}
+      <tr>
+        <td>{{ z.periode }}</td>
+        <td>{% if z.offen %}offen{% else %}<span class="chip">abgeschlossen</span>{% endif %}</td>
+        <td>{% if z.letzte %}{{ z.letzte.get_aktion_display }} · {{ z.letzte.zeitpunkt|date:"d.m.Y H:i" }}{% if z.letzte.nutzer_name %} · {{ z.letzte.nutzer_name }}{% endif %}{% if z.letzte.begruendung %}<br>Grund: {{ z.letzte.begruendung }}{% endif %}{% else %}–{% endif %}</td>
+        <td>
+          {% if z.hat_stand %}<a href="{% url 'periode_stand' z.periode.pk %}">gespeicherter Stand</a><br>{% endif %}
+          {% if z.offen %}
+          <form method="post" action="{% url 'periode_abschliessen' z.periode.pk %}">{% csrf_token %}
+            <button class="knopf" type="submit">abschließen</button>
+          </form>
+          {% else %}
+          <form method="post" action="{% url 'periode_wiederoeffnen' z.periode.pk %}">{% csrf_token %}
+            <label for="grund-{{ z.periode.pk }}">Begründung</label>
+            <input type="text" name="begruendung" id="grund-{{ z.periode.pk }}" required maxlength="500">
+            <button class="knopf" type="submit">wiederöffnen</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="4" class="leer">Noch keine Periode.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div></div></section>
+{% endblock %}

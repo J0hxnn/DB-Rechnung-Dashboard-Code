@@ -84,8 +84,14 @@ Datenänderung** vorliegen (Abschnitt 8).
    die Belegnummer.
 4. Der Einkaufspreis kommt aus dem Artikelstamm, zugeordnet über die ersten 11 Zeichen der
    Artikelnummer (das Merkmal Farbe/Größe wird abgeschnitten).
-5. Die Periode einer Zeile ist der Monat der Lieferung (Spalten Monat, Kalenderwoche, Jahr
-   sind **fest eingetragene Zahlen**, keine Formeln).
+5. Die Periode einer Zeile ist der Monat der Lieferung. Spalten Monat, Kalenderwoche und Jahr
+   sind in den älteren Zeilen **fest eingetragene Zahlen**, in den neuen Zeilen (Datei 2, ab
+   Zeile 25830) Formeln aus dem Lieferdatum.
+6. **Alte Zeilen eingefroren, neue Zeilen lebendig:** In Datei (2) tragen alle Zeilen ab Zeile
+   25830 durchgehend Formeln in allen abgeleiteten Spalten (Kanal und Warengruppen aus der
+   Zuordnungstabelle, Umsatz als Einzelpreis mal Liefermenge, Einkaufspreis, Versandkosten,
+   Retouren und die ganze Kostenkette). Die Zeilen davor sind Werte. Die Formeln der neuen
+   Zeilen kennen **keine Kanalausnahme** beim Rückversand (Abschnitt 9, Punkt 10).
 
 ## 5. Rechenkette je Vorgangszeile
 
@@ -104,7 +110,7 @@ ist ein **Bruttobetrag** und wird mit einem einzigen Umsatzsteuersatz auf netto 
 | 8 | Gesamt SLS | Versandkosten je Artikel des Belegs: Gesamtkosten des Pakets geteilt durch die Anzahl Artikel im Paket |
 | 9 | SLS Hinversand € | Gesamt SLS × gelieferte Menge. **Nicht** um Retouren gemindert, der Hinversand bleibt. Für die Sonderposition mit der Artikelnummer 1000 ist er 0 |
 | 10 | Retoure Bearbeitung € | retournierte Menge × fester Betrag je retourniertem Artikel (Parameter) |
-| 11 | Retoure Versand € | Rückversandkosten je Paket nach Land (Parameter) × Anteil der retournierten Menge der Zeile an der retournierten Menge des Belegs. Unbekannte Länder zählen wie das Standardland |
+| 11 | Retoure Versand € | Rückversandkosten je Paket nach Land (Parameter) × Anteil der retournierten Menge der Zeile an der retournierten Menge des Belegs. Unbekannte Länder zählen wie das Standardland. **Bis einschließlich April kennt die Excel für Shopify und Avocado Store keinen Rückversand** (Abschnitt 9, Punkt 10) |
 | 12 | Retourenkosten € | Bearbeitung + Versand |
 | 13 | **DB €** | **Netto behalten − Provision − EK behalten − SLS Hinversand − Retourenkosten** |
 
@@ -122,6 +128,14 @@ des Abgleichs in T-058. Datei (2) wurde auf Monatssummen verglichen, nicht zeile
 und keine Hinversandkosten. *Annahme (zu bestätigen in T-002):* Es ist die vom Kunden
 bezahlte Versandposition. Sie steht im Erlös und ist damit genau das „Versand im Erlös“ aus
 T-054; die tatsächlichen Versandkosten stehen in den Artikelzeilen des Belegs.
+
+*Eigenheit der Excel:* Die Nummer 1000 liegt in den Daten teils als **Text**, teils als **Zahl**
+vor. Die Formeln der neuen Zeilen prüfen auf die Zahl 1000 und setzen dann Umsatz und Menge
+auf 0; bei der Textform greift diese Prüfung nicht, dort steht der Betrag im Erlös (in
+Datei (1) bei etwa der Hälfte der Belege mit Betrag, sonst 0). Welche Zeilen die Zahlform haben,
+hängt vom Einspielen der Daten ab, nicht von der Fachlogik. Die Plattform darf diesen
+Unterschied nicht nachbauen: Sie behandelt die Position über die **Artikelnummer als Text**
+und übernimmt den Betrag, wie er geliefert wird (Abgleich: gespeicherte Umsatzsumme als Eingabe).
 
 ## 6. Parameter (Blatt tbl_Kosten)
 
@@ -191,6 +205,22 @@ Abschnitt.
    andere Formel (mit Fehlerabfang) als der Rest.
 8. **Text statt Zahl** in den Rohspalten Menge, Liefermenge, Einzelpreis (siehe Abschnitt 4).
 9. **Retouren nach dem Monatsende** verändern abgeschlossene Monate (Ursprungsmonat-Regel).
+10. **Regeländerung im Mai:** Für Shopify und Avocado Store enthalten die gespeicherten
+    Werte bis einschließlich April **keinen Rückversand**, ab Mai (bei Shopify Mitte Mai)
+    für alle Retourenzeilen. Die Marktplätze mit Rückversand haben ihn durchgehend. Die
+    eingefrorenen Werte der früheren Monate stammen also aus einer älteren Logik als die
+    Formel der letzten Zeilen. Das passt zu „gültig ab“: Der Rückversand je Kanal ist ein
+    Parameter mit Gültigkeitsdatum. Die Plattform bildet das als Parameter „Kanäle ohne
+    Rückversand“ ab (`Parameter.ohne_rueckversand`).
+11. **Veraltete Zeilen:** Je Monat gibt es vereinzelt Zeilen, in denen die Retourenmenge
+    aktualisiert wurde, die eingefrorenen Kostenspalten aber nicht neu gerechnet wurden. Die
+    Excel ist dort in sich widersprüchlich (Retoure vorhanden, aber Netto oder Retourenkosten
+    wie ohne Retoure). Gefunden in Juni und Juli (je eine Zeile), nicht in Januar, März und
+    April.
+12. **Rundungsgrenzfälle:** Auf Artikelebene liegt die Summe einzelner Artikel genau auf einem
+    halben Cent. Die Excel rechnet mit Gleitkomma und liegt knapp darunter, die Plattform mit
+    Decimal exakt darauf und rundet weg von der Null. Folge: ein Cent Unterschied bei einzelnen
+    Artikeln, **nie** in den Summen je Gesamt, Kanal und Land (Abschnitt 12).
 
 ## 10. Folgen für die Aufgaben
 
@@ -240,6 +270,33 @@ aussagekräftige Auswertung.
   unbekanntem Land unter den unveränderten Monaten.
 - **April:** in beiden Dateien identisch, keine Besonderheit, der „Normalfall“.
 
+Juni und Juli sind als Referenz **bewusst weggelassen** (Entscheidung): Sie enthalten je eine
+in sich widersprüchliche Excel-Zeile (Abschnitt 9, Punkt 11), also **Fehler der Excel**, nicht
+der Plattform. Das ist eine Information an Johann; die Zeilen sind im Abgleichsbericht mit
+Excel-Zeile und Differenz genannt.
+
 Nicht geeignet: **Februar, Mai, Juni, Juli** (Wareneinsatz zwischen den Ständen geändert, im
 Juni zusätzlich die Retouren), **August** (in beiden Dateien unterschiedlich) und
 **September/Oktober** (nicht abgeschlossen, sehr viele unbekannte Länder).
+
+## 12. Ergebnis des Abgleichs (Stand der Plattform-Kette)
+
+Der Abgleich (`calc/abgleich_vorgaenge.py`, Referenzmonate lokal unter `data/referenz/` über
+`REFERENZ_DIR`) rechnet jede Vorgangszeile mit `calc/vorgang.py` nach und vergleicht Zeilen
+(Toleranz nur für Gleitkommaspuren) und Summen (centgenau) mit den gespeicherten Excel-Werten.
+Die Referenzdaten erzeugt `scripts/referenz_extrahieren.py`; Belegnummern werden gehasht,
+Kunden- und Auftragsnummern nicht übernommen.
+
+| Monat | Zeilenwerte | Summen | Grenzfälle |
+|---|---|---|---|
+| Januar, März, April 2026 (Datei 1) | alle gleich | alle gleich (Gesamt, Kanal, Land, Artikel) | 1, 13 und 7 Artikel mit einem Cent (Rundungsgrenzfall) |
+| Juni, Juli 2026 (Datei 2), nicht als Referenz | je 1 veraltete Excel-Zeile (Excel-Fehler) | dadurch Differenz in Gesamt, Kanal, Land und einem Artikel | 12 und 4 Artikel mit einem Cent |
+| Mai 2026 | Regelwechsel mitten im Monat | nicht als Referenz geeignet | |
+
+Für Januar, März und April sind die Kanäle Shopify und Avocado Store als „ohne Rückversand“
+hinterlegt (Beobachtung aus der Excel, von Johann zu bestätigen). Ohne diesen Parameter
+weichen je Monat einige hundert Zeilen ab, jeweils nur bei den Retourenkosten.
+
+Nicht nachgerechnet bleiben die Schritte, die an anderen Blättern hängen (Retourenliste,
+Artikelstamm, SLS-Abrechnung, Länderliste): Der Abgleich verwendet dafür die gespeicherten
+Zwischenwerte der Excel (Menge_Retouren, EK, Versandkosten je Artikel, Land) als Eingabe.

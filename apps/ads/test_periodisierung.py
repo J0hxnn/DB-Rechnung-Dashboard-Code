@@ -165,6 +165,7 @@ class AbgeschlosseneMonate(Basis):
         self.assertContains(r, "abgeschlossene Monate")
         self.assertContains(r, "2026-10")
         self.assertFalse(r.context["kann_uebernehmen"])
+        self.assertContains(r, f'href="{reverse("perioden")}"')
 
     def test_vorschau_ohne_abgeschlossene_monate_hat_keinen_hinweis(self):
         imp = self.starte()
@@ -218,4 +219,7 @@ class AbgeschlosseneMonate(Basis):
         )
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, "wieder geöffnet")
+        self.assertContains(
+            r, f'href="{reverse("perioden")}"'
+        )  # Link zum Monatsabschluss
         self.assertEqual(Import.objects.count(), 0)

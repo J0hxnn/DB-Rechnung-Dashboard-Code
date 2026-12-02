@@ -44,9 +44,10 @@
   <a class="knopf" href="{% url 'imports:protokoll' %}">Protokoll</a>
   {% include "imports/_verwerfen.html" %}
 </div>
-{% if konflikte.abgeschlossene_monate %}<p class="hinweis">Hinweis: Diese Datei enthält Kosten für abgeschlossene Monate ({% for p in konflikte.abgeschlossene_monate %}{{ p }}{% if not forloop.last %}, {% endif %}{% endfor %}). Übernehmen geht erst, nachdem der Monat im Monatsabschluss (mit Begründung) wieder geöffnet wurde.</p>{% endif %}
+{% if konflikte.abgeschlossene_monate %}<p class="hinweis">Hinweis: Diese Datei enthält Kosten für abgeschlossene Monate ({% for p in konflikte.abgeschlossene_monate %}{{ p }}{% if not forloop.last %}, {% endif %}{% endfor %}). Übernehmen geht erst, nachdem der Monat im <a href="{% url 'perioden' %}">Monatsabschluss</a> (mit Begründung) wieder geöffnet wurde.</p>{% endif %}
 {% if konflikte.doppelte_datei %}<p class="hinweis">Hinweis: Diese Datei wurde bereits übernommen (Import {{ konflikte.doppelte_datei.pk }}). Sie wird nicht doppelt gezählt.</p>{% endif %}
 {% if imp.zeilen_fehler %}<p class="hinweis">Die Übernahme ist gesperrt, solange Fehler vorhanden sind.</p>{% endif %}
+{% include "ads/_jetzt_zuordnen.html" %}
 <nav class="filter" aria-label="Filter nach Status">
   <a href="?sort={{ sortierung }}{% if absteigend %}&richtung=ab{% endif %}" {% if not status %}aria-current="true"{% endif %}>Alle</a>
   <a href="?status=ok&sort={{ sortierung }}{% if absteigend %}&richtung=ab{% endif %}" {% if status == 'ok' %}aria-current="true"{% endif %}>ok</a>

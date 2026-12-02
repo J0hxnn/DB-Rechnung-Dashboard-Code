@@ -2,17 +2,19 @@ import json
 from decimal import Decimal
 
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.http import Http404, HttpResponse
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, render
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_GET, require_http_methods
 
-from apps.imports.models import Kanal, Periode
+from apps.imports.models import Artikel, Datenzeile, Importzeile, Kanal, Periode
 from calc.formeln import NV
 from calc.stufen import StufenFehler
 
 from .auswertung import db_je_artikel, db_je_kanal
-from .db2 import db2_je_produkt
+from .db2 import ads_aber_negativ, db2_je_produkt, top_und_flop
+from .drilldown import SPALTEN, SPALTENNAMEN, positionen, summen
 from .exporte import kennzahlen_xlsx, rangliste_xlsx
 from .exporte_produkte import produkte_xlsx
 from .forms import PlanUploadForm
@@ -60,8 +62,18 @@ def startseite(request):
     if periode is not None:
         try:
             kontext["kennzahlen"] = kennzahlen_der_periode(periode)
+            produkte_db2 = db2_je_produkt(periode)
         except StufenFehler as fehler:
             kontext["blockiert"] = str(fehler)
+        else:
+            top, flop = top_und_flop(produkte_db2)
+            kontext["db2"] = {
+                "summe": produkte_db2.summe(),
+                "ads_verfuegbar": produkte_db2.ads_verfuegbar,
+                "top": top,
+                "flop": flop,
+                "ads_negativ": ads_aber_negativ(produkte_db2),
+            }
     return render(request, "reports/startseite.html", kontext)
 
 
@@ -178,6 +190,12 @@ PRODUKT_SORTIERUNG = {
     "db2_marge": lambda z: (
         z.db2_marge if z.db2_marge is not NV else Decimal("-Infinity")
     ),
+    "tacos": lambda z: z.tacos if z.tacos is not NV else Decimal("-Infinity"),
+    "poas": lambda z: z.poas if z.poas is not NV else Decimal("-Infinity"),
+    "break_even_roas": lambda z: (
+        z.break_even_roas if z.break_even_roas is not NV else Decimal("-Infinity")
+    ),
+    "roas": lambda z: z.roas if z.roas is not NV else Decimal("-Infinity"),
 }
 PRODUKT_SPALTEN = (
     ("produkt", "Produkt"),
@@ -188,6 +206,10 @@ PRODUKT_SPALTEN = (
     ("ads_geschluesselt", "Ads geschlüsselt"),
     ("db2", "DB2 (nach Ads)"),
     ("db2_marge", "DB2-Marge"),
+    ("tacos", "TACoS"),
+    ("poas", "POAS"),
+    ("break_even_roas", "Break-even-ROAS"),
+    ("roas", "ROAS"),
 )
 
 
@@ -252,3 +274,93 @@ def produkte_xlsx_download(request):
     inhalt = produkte_xlsx(ergebnis, zeilen, f"Produkte {periode}")
     zusatz = f"-{kanal.pk}" if kanal else ""
     return xlsx_antwort(inhalt, f"produkte-{periode}{zusatz}.xlsx")
+
+
+SEITE = 200
+
+
+@login_required
+@never_cache
+@require_GET
+def drilldown_positionen(request):
+    """Beteiligte Positionen einer Summe: ?periode=JJJJ-MM&kanal=ID|artikel=ID&spalte=db|erloese|kosten."""
+    periode = waehle_periode(request)
+    if periode is None:
+        raise Http404("Keine Periode")
+    spalte = request.GET.get("spalte", "db")
+    if spalte not in SPALTEN:
+        raise Http404("Unbekannte Spalte")
+    try:
+        kanal_id = int(request.GET["kanal"]) if "kanal" in request.GET else None
+        artikel_id = int(request.GET["artikel"]) if "artikel" in request.GET else None
+    except ValueError:
+        raise Http404("Ungültige Auswahl") from None
+    if kanal_id is None and artikel_id is None:
+        raise Http404("Kanal oder Artikel angeben")
+    kontext = {
+        "periode": periode,
+        "spalte": spalte,
+        "spaltenname": SPALTENNAMEN[spalte],
+    }
+    if kanal_id is not None:
+        kontext["bezug"] = get_object_or_404(Kanal, pk=kanal_id).name
+        kontext["bezugsart"] = "Kanal"
+    else:
+        a = get_object_or_404(Artikel, pk=artikel_id)
+        kontext["bezug"] = f"{a.artikelnummer} · {a.bezeichnung}"
+        kontext["bezugsart"] = "Artikel"
+    try:
+        pos = positionen(
+            periode, kanal_id=kanal_id, artikel_id=artikel_id, spalte=spalte
+        )
+    except StufenFehler as fehler:
+        kontext["blockiert"] = str(fehler)
+        return render(request, "reports/drilldown_positionen.html", kontext)
+    erloese, kosten, db_summe = summen(pos)
+    seite = Paginator(pos, SEITE).get_page(request.GET.get("seite"))
+    kontext.update(
+        {
+            "seite": seite,
+            "anzahl": len(pos),
+            "summe_erloese": erloese,
+            "summe_kosten": kosten,
+            "summe_db": db_summe,
+            "summe": {"db": db_summe, "erloese": erloese, "kosten": kosten}[spalte],
+        }
+    )
+    return render(request, "reports/drilldown_positionen.html", kontext)
+
+
+@login_required
+@never_cache
+@require_GET
+def drilldown_quelle(request, pk):
+    """Ursprungszeile einer Position: Import, Dateiname, Zeilennummer, Rohwerte."""
+    zeile = get_object_or_404(
+        Datenzeile.objects.select_related(
+            "import_lauf",
+            "import_lauf__periode",
+            "import_lauf__kanal",
+            "kanal",
+            "artikel",
+            "kostenart",
+        ),
+        pk=pk,
+    )
+    lauf = zeile.import_lauf
+    vorschau = Importzeile.objects.filter(
+        import_lauf=lauf, zeile_nr=zeile.zeile_nr
+    ).first()
+    return render(
+        request,
+        "reports/drilldown_quelle.html",
+        {
+            "zeile": zeile,
+            "lauf": lauf,
+            "datei": lauf.datei_name or lauf.quelle,
+            "rohwerte": json.dumps(vorschau.rohwerte, indent=2, ensure_ascii=False)
+            if vorschau
+            else "",
+            "zurueck": request.GET.get("zurueck", ""),
+        },
+    )

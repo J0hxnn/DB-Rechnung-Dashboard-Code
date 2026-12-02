@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load zahlen %}
+{% block titel %}Quellzeile · Controlling{% endblock %}
+{% block inhalt %}
+<section class="band" id="kopf"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Drill-down · Quelle</span>
+    <h1>Import {{ lauf.pk }}, Zeile {{ zeile.zeile_nr }}</h1>
+    <p>{% if zurueck %}<a href="{{ zurueck }}">← zurück zu den Positionen</a>{% else %}<a href="{% url 'ranglisten' %}">← zu den Ranglisten</a>{% endif %}</p>
+  </div>
+</div></section>
+<section class="band" id="quelle"><div class="spalte"><div class="panel">
+  <div class="huelle">
+  <table>
+    <caption><h2>Ursprung</h2></caption>
+    <tbody>
+      <tr><th scope="row">Import</th><td>{{ lauf.pk }} · {{ lauf.get_status_display }} · {{ lauf.periode }} · {{ lauf.kanal }}</td></tr>
+      <tr><th scope="row">Datei</th><td>{{ datei }}</td></tr>
+      <tr><th scope="row">Zeile in der Datei</th><td>{{ zeile.zeile_nr }}</td></tr>
+      <tr><th scope="row">Importiert am</th><td>{{ lauf.erstellt|date:"d.m.Y H:i" }}</td></tr>
+      <tr><th scope="row">Bestellnummer</th><td>{{ zeile.bestellnummer }}</td></tr>
+      <tr><th scope="row">Belegzeit</th><td>{{ zeile.belegzeit|date:"d.m.Y H:i" }}</td></tr>
+      <tr><th scope="row">Kanal</th><td>{{ zeile.kanal }}</td></tr>
+      <tr><th scope="row">Artikel</th><td>{{ zeile.artikel|default_if_none:"–" }}</td></tr>
+      <tr><th scope="row">Kostenart</th><td>{{ zeile.kostenart|default_if_none:"–" }}</td></tr>
+      <tr><th scope="row">Betrag ({{ zeile.get_basis_display }})</th><td>{{ zeile.betrag|euro }}</td></tr>
+    </tbody>
+  </table>
+  </div>
+  {% if rohwerte %}
+  <h2>Rohwerte aus der Datei</h2>
+  <pre>{{ rohwerte }}</pre>
+  {% endif %}
+</div></div></section>
+{% endblock %}

@@ -1,0 +1,14 @@
+ebene;schluessel;feld;wert
+gesamt;;netto_behalten;210.00
+gesamt;;provision;15.00
+gesamt;;ek_behalten;30.00
+gesamt;;sls_hinversand;21.00
+gesamt;;retourenkosten;18.00
+gesamt;;db;126.00
+kanal;AY;db;26.00
+kanal;Shop;db;100.00
+land;Deutschland;db;26.00
+land;unbekannt;db;100.00
+artikel;X-1;db;134.00
+artikel;X-2;db;-18.00
+artikel;1000;db;10.00

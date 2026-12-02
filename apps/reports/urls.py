@@ -1,8 +1,16 @@
 from django.urls import path
 
-from . import views, views_tabelle
+from . import views, views_stufen, views_tabelle
 
 urlpatterns = [
+    path(
+        "auswertung/positionen/",
+        views.drilldown_positionen,
+        name="drilldown_positionen",
+    ),
+    path(
+        "auswertung/quelle/<int:pk>/", views.drilldown_quelle, name="drilldown_quelle"
+    ),
     path("auswertung/produkte/", views.produkte, name="produkte"),
     path(
         "auswertung/produkte.xlsx", views.produkte_xlsx_download, name="produkte_xlsx"
@@ -14,6 +22,7 @@ urlpatterns = [
     path("", views.startseite, name="startseite"),
     path("auswertung/ranglisten/", views.ranglisten, name="ranglisten"),
     path("auswertung/tabelle/", views_tabelle.tabelle, name="tabelle"),
+    path("auswertung/stufen/", views_stufen.stufen, name="stufen"),
     path(
         "auswertung/tabelle.xlsx", views_tabelle.tabelle_export, name="tabelle_export"
     ),

@@ -304,6 +304,8 @@ def neu_pruefen(imp, zuordnung=None, standard_basis=None):
     """
     if imp.status != Import.Status.VORSCHAU:
         raise ImportFehler("Nur eine Vorschau kann neu geprüft werden.")
+    if art_des_imports(imp) == "ads":
+        return _ads().neu_pruefen_ads(imp)
     art = "xlsx" if imp.datei_pfad.endswith(".xlsx") else "csv"
     tabelle = lese_tabelle(imp.datei_pfad, art)
     kopf = [str(k).strip() for k in tabelle[0]] if tabelle else []
@@ -621,3 +623,10 @@ def verwirf_vorschau(imp):
             os.remove(pfad)
         except OSError:
             pass  # Datei schon weg: kein Grund, das Verwerfen scheitern zu lassen
+
+
+def offene_zuordnungen(imp):
+    """Was in der Vorschau noch „jetzt zugeordnet“ werden muss (Ads: Item-IDs ohne SKU)."""
+    if art_des_imports(imp) == "ads" and imp.status == Import.Status.VORSCHAU:
+        return _ads().offene_items(imp)
+    return []

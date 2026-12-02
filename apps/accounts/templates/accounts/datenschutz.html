@@ -1,8 +1,36 @@
-<!doctype html>
-<html lang="de">
-<head><meta charset="utf-8"><title>Datenschutzhinweis</title></head>
-<body>
+{% extends "accounts/base_public.html" %}
+{% block title %}Datenschutzhinweis · Controlling-Plattform{% endblock %}
+{% block content %}
 <h1>Datenschutzhinweis</h1>
-<p>Platzhalter, Text folgt.</p>
-</body>
-</html>
+
+<section class="panel">
+  <h2>Verantwortlicher</h2>
+  <p>{{ verantwortlicher }}</p>
+  <p>Die Plattform ist ein internes Werkzeug für zwei Nutzer und nicht öffentlich.</p>
+</section>
+
+<section class="panel">
+  <h2>Server-Logs</h2>
+  <p>Beim Aufruf werden IP-Adresse, Zeitpunkt und aufgerufene Adresse protokolliert. Zweck ist der sichere Betrieb der Plattform. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Die Logs werden nach {{ log_tage }} Tagen gelöscht.</p>
+</section>
+
+<section class="panel">
+  <h2>Cookies und lokale Speicherung</h2>
+  <ul>
+    <li>Session-Cookie: hält die Anmeldung, technisch notwendig.</li>
+    <li>CSRF-Cookie: schützt Formulare vor Fremdzugriff, technisch notwendig.</li>
+    <li>Lokale Speicherung im Browser: nur die Wahl „hell“ oder „dunkel“. Sie bleibt auf dem Gerät.</li>
+  </ul>
+  <p>Es gibt keine Analyse, keine Werbung und keine externen Schriften oder Skripte. Ein Cookie-Banner ist daher nicht nötig.</p>
+</section>
+
+<section class="panel">
+  <h2>Hosting</h2>
+  <p>Die Plattform läuft bei Hostinger als Auftragsverarbeiter. {{ standort }}</p>
+</section>
+
+<section class="panel">
+  <h2>Ihre Rechte</h2>
+  <p>Sie haben Rechte auf Auskunft, Berichtigung, Löschung, Einschränkung und Widerspruch sowie das Recht auf Beschwerde bei einer Datenschutz-Aufsichtsbehörde.</p>
+</section>
+{% endblock %}
