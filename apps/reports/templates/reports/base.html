@@ -1,0 +1,23 @@
+{% load static %}<!doctype html>
+<html lang="de" data-modus="dunkel" data-zweck="arbeit">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titel %}Controlling{% endblock %}</title>
+<link rel="stylesheet" href="{% static 'reports/joflo.css' %}">
+</head>
+<body>
+<header class="kopf">
+  <div class="spalte kopf-innen">
+    <span class="wortmarke">Controlling</span>
+    <div class="kopf-rechts">
+      <button type="button" class="modusknopf" id="modusknopf">Hell / Dunkel</button>
+    </div>
+  </div>
+  <div class="fortschritt" id="fortschritt"></div>
+</header>
+{% block leiste %}{% endblock %}
+<main>{% block inhalt %}{% endblock %}</main>
+<script src="{% static 'reports/joflo.js' %}"></script>
+</body>
+</html>
