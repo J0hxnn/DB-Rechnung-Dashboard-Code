@@ -104,7 +104,7 @@ class UmformenVorgaengeTest(TestCase):
         )  # fmt: skip
 
     def test_versandartikel_1000_wird_mit_betrag_und_menge_uebernommen(self):
-        # Die Excel zählt den Versanderlös (Artikel 1000) ab März 2026 im Umsatz mit.
+        # Der Versanderlös (Artikel 1000) zählt in jedem Monat im Umsatz mit.
         a, b, c, d = self.umgeformt(
             vz(artikel=1000, preis="4,90", liefer="1"),
             vz(artikel="1000", preis=4.9, liefer=2),
@@ -445,6 +445,15 @@ class EingabenTest(ImportBasis):
         self.assertEqual(
             (v[2].sls_je_artikel, v[2].land), (None, UNBEKANNTES_LAND)
         )  # kein SLS-Treffer
+        self.assertEqual((v[1].summe_brutto, v[1].menge_liefer), (D("4.90"), D(1)))
+        # Abgleich Januar/Februar: die Excel führt 1000 als Zahl und setzt Umsatz und Menge 0
+        w = baue_vorgaenge(
+            verkauf, retouren, dt.date(2026, 1, 15), lambda belege: sls, True
+        )
+        self.assertEqual((w[1][1].summe_brutto, w[1][1].menge_liefer), (D(0), D(0)))
+        self.assertEqual(
+            w[0][1].summe_brutto, v[0].summe_brutto
+        )  # andere Zeilen gleich
 
     def test_vorgangsbezeichnung(self):
         from .wawi_eingaben import vorgangsbezeichnung

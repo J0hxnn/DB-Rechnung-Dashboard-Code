@@ -59,8 +59,14 @@ def baue_vorgaenge(
     retouren: list[Datenzeile],
     stichtag: date,
     sls_je_beleg: Callable[[list[str]], Mapping[str, SlsTreffer]],
+    versand_als_zahl: bool = False,
 ) -> list[tuple[int, Vorgang]]:
-    """[(Zeile in der Quelldatei, Vorgang)] in der Reihenfolge der Datei."""
+    """[(Zeile in der Quelldatei, Vorgang)] in der Reihenfolge der Datei.
+
+    `versand_als_zahl`: nur für den Abgleich von Monaten, in denen die Excel die Artikelnummer 1000
+    als Zahl führt (Januar/Februar 2026, bekannter Excel-Fehler, siehe docs/rechenlogik.md): Dort
+    setzt die Excel Umsatz und Menge der 1000-Zeilen auf 0. Die Plattform rechnet immer mit dem
+    Versanderlös; alle anderen Zellen werden unverändert geprüft."""
     zeilen = eingaben(verkaeufe, retouren)
     sls = sls_je_beleg(sorted({e.beleg for e in zeilen if e.beleg}))
     ergebnis = []
@@ -75,8 +81,12 @@ def baue_vorgaenge(
                     beleg=e.beleg,
                     kanal=KUERZEL_JE_KANAL.get(e.kanal, e.kanal),
                     artikelnummer=e.artikelnummer,
-                    summe_brutto=e.summe_brutto,
-                    menge_liefer=e.menge_liefer,
+                    summe_brutto=NULL
+                    if versand and versand_als_zahl
+                    else e.summe_brutto,
+                    menge_liefer=NULL
+                    if versand and versand_als_zahl
+                    else e.menge_liefer,
                     retoure_roh=e.retoure_roh,
                     ek_stueck=ek,
                     sls_je_artikel=NULL
@@ -130,6 +140,9 @@ def vergleiche_aus_importen(
     sls_je_beleg: Callable[[list[str]], Mapping[str, SlsTreffer]],
     referenz: Path,
     ziel: Path,
+    versand_als_zahl: bool = False,
 ) -> VorgangsAbgleich:
-    vorgaenge = baue_vorgaenge(verkaeufe, retouren, stichtag, sls_je_beleg)
+    vorgaenge = baue_vorgaenge(
+        verkaeufe, retouren, stichtag, sls_je_beleg, versand_als_zahl
+    )
     return vergleiche_vorgaenge(schreibe_abgleich_ordner(vorgaenge, referenz, ziel))

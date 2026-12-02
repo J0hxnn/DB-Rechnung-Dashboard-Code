@@ -14,7 +14,7 @@ Vorgänge (eine Zeile je Artikelposition eines Belegs):
 - Betrag = Einzelpreis × Liefermenge, **brutto** (wie die Spalte SUMME der Excel), leer = 0; Menge = Liefermenge
   (leer = 0). Steuersatz = WAWI_UST_SATZ (die Excel rechnet mit einem Satz).
 - Artikel 1000 (Versand) wird wie jede Zeile übernommen: Betrag = Einzelpreis × Liefermenge, Menge = Liefermenge
-  (die Excel zählt den Versanderlös ab März 2026 im Umsatz mit). EK und Hinversand sind für 1000 immer 0
+  (der Versanderlös zählt in jedem Monat im Umsatz mit). EK und Hinversand sind für 1000 immer 0
   (vorgaenge_abgleich, stammdaten).
 - Die Auftragsnummer kann mehrere, durch Komma getrennte Nummern enthalten (externe und interne Nummer);
   sie wird unverändert gespeichert, die Zuordnung der Retouren teilt sie (apps/imports/wawi_eingaben.py).

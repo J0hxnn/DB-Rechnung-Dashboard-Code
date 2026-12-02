@@ -134,17 +134,20 @@ vor. Die Formeln prüfen auf die Zahl 1000 und setzen dann Umsatz und Menge auf 
 Textform greift die Prüfung nicht, dort steht der Betrag im Erlös und die Liefermenge zählt.
 Das hängt vom Einspielen der Daten ab: In Januar und Februar 2026 liegt die Nummer als Zahl vor
 (Umsatz 0, Menge 0, auch wenn die WaWi einen Preis führt, z. B. 4,90 bei Shopify), ab März als
-Text (Umsatz = Preis × Liefermenge, Menge = Liefermenge).
+Text (Umsatz = Preis × Liefermenge, Menge = Liefermenge); der Januar/Februar-Fall ist der Fehler.
 
-**Entscheidung (T-134, Orchestrator/Task Manager):** Die Plattform rechnet wie die Excel ab März.
-Der Versanderlös (Artikel 1000) zählt im Umsatz mit: Die WaWi-Vorlage übernimmt Betrag
-(Einzelpreis × Liefermenge, brutto) und Menge (Liefermenge) jeder 1000-Zeile; ist der Preis leer,
-ist der Betrag 0 und die Menge bleibt. Einkaufspreis und Hinversand (SLS) sind für 1000 immer 0,
-das Land bleibt leer. Die Plattform bildet den Zahl-/Text-Unterschied nicht nach.
-**Folge für die Referenz:** März und April 2026 stimmen aus den Rohdaten mit 0 Abweichungen. Im
-Januar (und Februar) weicht die Plattform in allen Zeilen mit 1000 und gefülltem Preis von der
-Excel ab, weil die Excel dort den Versand (Zahlform) ausschloss; das ist ein bekannter
-Excel-Artefakt, kein Rechenfehler der Plattform.
+**Entscheidung (T-134, Johann):** Der Versanderlös (Artikel 1000) zählt **immer** im Umsatz mit, in
+jedem Monat, ohne Stichtag. Die WaWi-Vorlage übernimmt Betrag (Einzelpreis × Liefermenge, brutto)
+und Menge (Liefermenge) jeder 1000-Zeile; ist der Preis leer, ist der Betrag 0 und die Menge bleibt.
+Einkaufspreis und Hinversand (SLS) sind für 1000 immer 0, das Land bleibt leer. Die Plattform bildet
+den Zahl-/Text-Unterschied nicht nach.
+
+**Bekannter Excel-Fehler (Januar und Februar 2026):** Dort liegt Artikel 1000 in der Excel als Zahl
+statt als Text vor, die Excel setzt Umsatz und Menge der 1000-Zeilen deshalb fälschlich auf 0.
+Das ist ein Fehler der Excel, kein Rechenfehler der Plattform. Im Abgleich aus Rohdaten werden diese
+Monate mit `versand_als_zahl=True` geführt (Umsatz und Menge der 1000-Zeilen 0, wie die Excel); alle
+anderen Zellen werden unverändert auf 0 Abweichungen geprüft. März und April 2026 stimmen aus den
+Rohdaten ohne Sonderbehandlung mit 0 Abweichungen.
 
 ## 6. Parameter (Blatt tbl_Kosten)
 
