@@ -192,19 +192,33 @@ def starte_import(
         status=Import.Status.VORSCHAU,
         vorlage=vorlage,
     )
-    _fuelle_vorschau(imp, tabelle, zuordnung, vorlagen_basis or standard_basis)
+    basis = vorlagen_basis or standard_basis or ""
+    imp.zuordnung = {"felder": zuordnung, "basis": basis}
+    imp.save(update_fields=["zuordnung"])
+    _fuelle_vorschau(imp, tabelle, zuordnung, basis or None)
     return imp
 
 
 @transaction.atomic
 def neu_pruefen(imp, zuordnung=None, standard_basis=None):
-    """Vorschau aus der gespeicherten Datei neu aufbauen (z. B. nach „jetzt anlegen“)."""
+    """Vorschau aus der gespeicherten Datei neu aufbauen (z. B. nach „jetzt anlegen“).
+
+    Ohne Angabe gelten die gespeicherte Zuordnung und Basis des Imports
+    (`Import.zuordnung`); eine übergebene Zuordnung ersetzt sie und wird gespeichert.
+    """
     if imp.status != Import.Status.VORSCHAU:
         raise ImportFehler("Nur eine Vorschau kann neu geprüft werden.")
     art = "xlsx" if imp.datei_pfad.endswith(".xlsx") else "csv"
     tabelle = lese_tabelle(imp.datei_pfad, art)
     kopf = [str(k).strip() for k in tabelle[0]] if tabelle else []
+    gespeichert = imp.zuordnung or {}
+    if zuordnung is None and gespeichert.get("felder"):
+        zuordnung = gespeichert["felder"]
+    if standard_basis is None:
+        standard_basis = gespeichert.get("basis") or None
     zuordnung, _, _ = _ermittle_zuordnung(kopf, zuordnung, ())
+    imp.zuordnung = {"felder": zuordnung, "basis": standard_basis or ""}
+    imp.save(update_fields=["zuordnung"])
     return _fuelle_vorschau(imp, tabelle, zuordnung, standard_basis)
 
 

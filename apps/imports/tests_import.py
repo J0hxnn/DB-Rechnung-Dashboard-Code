@@ -255,3 +255,24 @@ class BasisUndZeit(ImportTestBasis):
         self.assertEqual(winter, datetime(2026, 1, 15, 0, 0, tzinfo=BERLIN))
         self.assertEqual(sommer.astimezone(BERLIN).hour, 0)
         self.assertEqual(winter.astimezone(BERLIN).hour, 0)
+
+
+class GespeicherteZuordnung(ImportTestBasis):
+    def test_zuordnung_und_basis_werden_gespeichert(self):
+        imp = self.starte()
+        imp.refresh_from_db()
+        self.assertEqual(imp.zuordnung["felder"]["betrag"], "Nettoumsatz")
+        self.assertEqual(imp.zuordnung["basis"], "netto")
+
+    def test_geaenderte_zuordnung_wirkt_beim_neu_pruefen(self):
+        imp = self.starte(
+            "A;B\n01.03.2026;5\n", zuordnung={"belegzeit": "A", "betrag": "B"}
+        )
+        self.assertEqual(imp.zeilen_fehler, 0)
+        services.neu_pruefen(imp, zuordnung={"belegzeit": "B", "betrag": "A"})
+        imp.refresh_from_db()
+        self.assertGreaterEqual(imp.zeilen_fehler, 1)
+        self.assertEqual(imp.zuordnung["felder"]["betrag"], "A")
+        services.neu_pruefen(imp)  # gespeicherte Zuordnung bleibt
+        imp.refresh_from_db()
+        self.assertGreaterEqual(imp.zeilen_fehler, 1)
