@@ -55,7 +55,7 @@ jobs:
             zap-baseline.py -t "$ZIEL" -r zap-bericht.html -w zap-bericht.md -I
       - name: Berichte sichern
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: golive-check-bericht
           path: |
