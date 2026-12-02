@@ -493,10 +493,19 @@ def doppelte_datei(imp):
 
 
 def bisherige_importe(imp):
-    """Übernommene Importe derselben Periode und desselben Kanals."""
-    return Import.objects.filter(
-        periode=imp.periode, kanal=imp.kanal, status=Import.Status.UEBERNOMMEN
-    ).exclude(pk=imp.pk)
+    """Übernommene Importe derselben Art (Bestellungen, Artikelstamm, …), Periode und desselben Kanals.
+
+    Der Artikelstamm (T-132) und ein Bestellimport im selben Monat und Kanal sind keine Konkurrenten:
+    „ersetzen“ darf nie einen Import anderer Art zurücknehmen."""
+    art = art_des_imports(imp)
+    gleiche = [
+        i.pk
+        for i in Import.objects.filter(
+            periode=imp.periode, kanal=imp.kanal, status=Import.Status.UEBERNOMMEN
+        ).exclude(pk=imp.pk)
+        if art_des_imports(i) == art
+    ]
+    return Import.objects.filter(pk__in=gleiche)
 
 
 def konflikte(imp):
