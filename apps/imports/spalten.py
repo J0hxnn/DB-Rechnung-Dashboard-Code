@@ -100,13 +100,18 @@ def normalisiere(name):
     return re.sub(r"[^a-z0-9/]", "", text)
 
 
-def schlage_zuordnung_vor(spaltennamen):
-    """Liefert {Zielfeld: Spaltenname}. Jede Spalte wird höchstens einmal vergeben."""
+def schlage_zuordnung_vor(spaltennamen, felder=None, synonyme=None):
+    """Liefert {Zielfeld: Spaltenname}. Jede Spalte wird höchstens einmal vergeben.
+
+    `felder`/`synonyme` wählen das Profil (Standard: Bestellungen und Kosten; Ads: apps/ads).
+    """
+    felder = ZIELFELDER if felder is None else felder
+    synonyme = _SYNONYME if synonyme is None else synonyme
     norm = {name: normalisiere(name) for name in spaltennamen}
     zuordnung, belegt = {}, set()
     # Erst exakte Synonym-Treffer, in Reihenfolge der Synonymliste (spezifisch zuerst).
-    for feld in ZIELFELDER:
-        for syn in _SYNONYME[feld]:
+    for feld in felder:
+        for syn in synonyme[feld]:
             treffer = next(
                 (n for n, k in norm.items() if k == syn and n not in belegt), None
             )

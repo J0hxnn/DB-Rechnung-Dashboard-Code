@@ -17,6 +17,22 @@ from .models import TOKEN_MUSTER, Import
 from .pruefung import fehlerliste_xlsx
 
 SEITENGROESSE = 500
+# Spalten der Vorschau je Importart: (Titel, Schlüssel in rohwerte.werte, Zahlenspalte)
+ANZEIGE = {
+    "daten": (
+        ("Beleg", "bestellnummer", False),
+        ("Datum", "belegzeit", False),
+        ("Artikel", "artikel", False),
+        ("Betrag", "betrag", True),
+    ),
+    "ads": (
+        ("Datum", "datum", False),
+        ("Plattform", "plattform", False),
+        ("Kampagne", "kampagne", False),
+        ("Item", "item_id", False),
+        ("Kosten netto", "kosten", True),
+    ),
+}
 STATUS_FILTER = ("ok", "warnung", "fehler")
 
 
@@ -41,8 +57,9 @@ def hochladen(request):
 
 
 def _betrag(zeile):
+    werte = zeile.rohwerte.get("werte", {})
     try:
-        return Decimal(zeile.rohwerte.get("werte", {}).get("betrag", ""))
+        return Decimal(werte.get("betrag") or werte.get("kosten") or "")
     except InvalidOperation:
         return Decimal(0)
 
@@ -71,11 +88,14 @@ def vorschau(request, pk):
         "imports/vorschau.html",
         {
             "imp": imp,
+            "art": services.art_des_imports(imp),
+            "spalten": ANZEIGE.get(services.art_des_imports(imp), ANZEIGE["daten"]),
             "seite": seite,
             "status": status,
             "sortierung": sortierung,
             "absteigend": absteigend,
             "konflikte": konflikte,
+            "offene_zuordnungen": services.offene_zuordnungen(imp),
             "kann_uebernehmen": imp.status == Import.Status.VORSCHAU
             and not imp.zeilen_fehler
             and not konflikte.get("doppelte_datei"),

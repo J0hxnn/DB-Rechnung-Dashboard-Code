@@ -53,6 +53,8 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.imports",
     "apps.reports",
+    "apps.ads",
+    "apps.pflege",
 ]
 
 MIDDLEWARE = [

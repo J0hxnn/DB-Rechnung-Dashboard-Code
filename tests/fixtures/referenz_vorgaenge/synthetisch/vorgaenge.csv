@@ -1,0 +1,6 @@
+excel_zeile;beleg;kanal;artikelnummer;land;summe_brutto;menge_liefer;retoure_roh;ek_stueck;sls_je_artikel;erwartet_netto_behalten;erwartet_provision;erwartet_ek_behalten;erwartet_sls_hinversand;erwartet_retourenkosten;erwartet_db
+2;b-001;AY;X-1;Deutschland;119.00;2;1;10.00;3.00;50;7.5;10;6;6;20.5
+3;b-002;AY;X-1;Deutschland;119.00;2;1;10.00;3.00;50;7.5;10;6;3;23.5
+4;b-002;AY;X-2;Deutschland;119.00;3;3;10.00;3.00;0;0;0;9;9;-18
+5;b-003;Shop;X-1;unbekannt;119.00;1;0;10.00;;100;0;10;0;0;90
+6;b-003;Shop;1000;unbekannt;11.90;1;0;0.00;2.00;10;0;0;0;0;10

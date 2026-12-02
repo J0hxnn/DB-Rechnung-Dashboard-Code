@@ -24,9 +24,11 @@
 </div></section>
 {% if kanaele is not None and periode and not blockiert %}
 <section class="band" id="kanaele"><div class="spalte"><div class="panel">
+  <p><a class="knopf" href="{% url 'ranglisten_xlsx' %}?art=kanal&amp;periode={{ periode }}">Excel herunterladen</a></p>
   {% include "reports/_rangliste.html" with zeilen=kanaele titel="Kanäle" spalte="Kanal" %}
 </div></div></section>
 <section class="band" id="artikel"><div class="spalte"><div class="panel">
+  <p><a class="knopf" href="{% url 'ranglisten_xlsx' %}?art=artikel&amp;periode={{ periode }}">Excel herunterladen</a></p>
   {% include "reports/_rangliste.html" with zeilen=artikel titel="Artikel" spalte="Artikel" %}
 </div></div></section>
 {% endif %}
