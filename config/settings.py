@@ -157,5 +157,7 @@ AXES_FAILURE_LIMIT = 10
 AXES_COOLOFF_TIME = timedelta(minutes=30)
 AXES_LOCKOUT_PARAMETERS = ["username", "ip_address"]
 AXES_RESET_ON_SUCCESS = True
+# T-033: gesperrt sieht aus wie falsches Passwort (gleiche Seite, gleicher Statuscode).
+AXES_LOCKOUT_CALLABLE = "apps.accounts.lockout.gesperrt_wie_falsches_passwort"
 # Hinter Caddy (ein Proxy): Client-IP aus dem letzten X-Forwarded-For-Eintrag (siehe clientip.py).
 AXES_CLIENT_IP_CALLABLE = "apps.accounts.clientip.client_ip"

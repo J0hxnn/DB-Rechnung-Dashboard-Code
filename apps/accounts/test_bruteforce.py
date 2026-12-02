@@ -29,10 +29,9 @@ class BruteForceTest(TestCase):
         ergebnisse = [
             versuch(self.client, "fuchs.k7", FALSCH).status_code for _ in range(30)
         ]
-        self.assertEqual(ergebnisse[: LIMIT - 1], [200] * (LIMIT - 1))
-        self.assertTrue(
-            all(code == 429 for code in ergebnisse[LIMIT - 1 :]), ergebnisse
-        )
+        self.assertEqual(
+            ergebnisse, [200] * 30
+        )  # gesperrt sieht aus wie falsches Passwort (T-033)
         # auch das richtige Passwort kommt jetzt nicht mehr durch
         self.assertFalse(eingeloggt(versuch(self.client, "fuchs.k7", RICHTIG)))
 
