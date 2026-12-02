@@ -24,6 +24,15 @@
   </div>
   {% if not periode %}<p class="leer">Noch keine Periode mit Daten.</p>{% endif %}
   {% if blockiert %}<p class="blockiert">{{ blockiert }}</p>{% endif %}
+  {% if ergebnis.warnungen %}
+  <div class="blockiert" role="alert" data-hinweise="warnungen">
+    <strong>Hinweise zur Verteilung der Ads</strong>
+    <ul>{% for w in ergebnis.warnungen %}<li>{{ w }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  {% if ergebnis.abstimmung %}
+  <p class="{% if ergebnis.abstimmung.ok %}leer{% else %}blockiert{% endif %}" role="{% if ergebnis.abstimmung.ok %}status{% else %}alert{% endif %}" data-hinweise="abstimmung">{{ ergebnis.abstimmung.meldung }}</p>
+  {% endif %}
   {% if ergebnis and not ergebnis.ads_verfuegbar %}
   <p class="blockiert" role="note">Die Werbekosten sind noch nicht eingelesen. DB2 entspricht deshalb vorerst dem DB1.</p>
   {% endif %}
@@ -43,7 +52,7 @@
     <tbody>
     {% for z in zeilen %}
       <tr{% if z.negativ %} class="negativ"{% endif %}>
-        <td>{{ z.name }}{% if z.negativ %} <span class="chip">DB2 negativ</span>{% endif %}</td>
+        <td>{% if z.artikel_id %}<a href="{% url 'produkt_ads' z.artikel_id %}?periode={{ periode }}">{{ z.name }}</a>{% else %}{{ z.name }}{% endif %}{% if z.negativ %} <span class="chip">DB2 negativ</span>{% endif %}</td>
         <td>{{ z.nettoumsatz|euro }}</td><td>{{ z.db1|euro }}</td><td>{{ z.db1_marge|prozent }}</td>
         <td>{{ z.ads_direkt|euro }}</td><td>{{ z.ads_geschluesselt|euro }}</td>
         <td>{{ z.db2|euro }}</td><td>{{ z.db2_marge|prozent }}</td>
@@ -51,7 +60,7 @@
         <td>{{ z.tacos|prozent }}</td><td>{{ z.poas|faktor }}</td><td>{{ z.break_even_roas|faktor }}</td>
         <td>{% if z.conversion_wert is None %}–{% else %}{{ z.roas|faktor }}{% endif %}</td>
         {% else %}<td>–</td><td>–</td><td>–</td><td>–</td>{% endif %}
-        <td>{{ z.schluessel_text }}</td>
+        <td>{{ z.schluessel_text }}{% if z.verschleiert %} <span class="chip">verschleiert Verluste</span>{% endif %}</td>
       </tr>
     {% empty %}
       <tr><td colspan="13" class="leer">Keine Produktdaten in dieser Auswahl.</td></tr>
