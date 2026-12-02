@@ -136,3 +136,22 @@ def db2_je_produkt(periode: Periode, kanal: Kanal | None = None) -> Db2Ergebnis:
     ]
     firma = Db2Zeile(None, "", "Firmenebene (nicht zugeordnet)", NULL, NULL)
     return Db2Ergebnis(sorted(ergebnis, key=lambda z: z.artikelnummer), firma, False)
+
+
+def top_und_flop(
+    ergebnis: Db2Ergebnis, anzahl: int = 5
+) -> tuple[list[Db2Zeile], list[Db2Zeile]]:
+    """Beste und schlechteste Produkte nach DB2; ein Produkt steht nie in beiden Listen."""
+    absteigend = sorted(ergebnis.zeilen, key=lambda z: (-z.db2, z.artikelnummer))
+    top = absteigend[:anzahl]
+    namen = {z.artikel_id for z in top}
+    flop = [z for z in reversed(absteigend) if z.artikel_id not in namen][:anzahl]
+    return top, flop
+
+
+def ads_aber_negativ(ergebnis: Db2Ergebnis) -> list[Db2Zeile]:
+    """Produkte, die Werbung bekommen haben und danach im Minus liegen, größter Verlust zuerst."""
+    return sorted(
+        (z for z in ergebnis.zeilen if z.ads > 0 and z.db2 < 0),
+        key=lambda z: (z.db2, z.artikelnummer),
+    )
