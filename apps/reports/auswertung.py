@@ -18,9 +18,10 @@ from calc.netto import Basis, Umsatz, nettoerloes
 from calc.rundung import runde
 from calc.stufen import db_je_stufe
 
-# Welches Feld der Datenzeile die Belegnummer trägt (für „Anzahl Belege“). Standard: bestellnummer.
-# Die WaWi-Vorlage (T-100) legt die Belegnummer in `position` ab; dann hier auf "position" stellen.
-BELEG_FELD = "bestellnummer"
+# Welches Feld der Datenzeile die Belegnummer trägt (für „Anzahl Belege“). Die Excel zählt die
+# verschiedenen Belegnummern der Vorgänge (7-stellige Zahl, Spalte Belegnummer); die WaWi-Vorlage legt
+# sie in `position` ab (Abstimmung mit W5, T-100).
+BELEG_FELD = "position"
 VERSAND_ARTIKELNUMMER = "1000"  # Artikel 1000 ist Versand, kein Produkt (Excel: nicht als Artikelzeile gezählt)
 VARIABLE_BEZUGSOBJEKTE = (
     Stufe.Bezug.ARTIKEL,

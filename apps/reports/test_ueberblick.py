@@ -100,7 +100,7 @@ class Basis(TestCase):
         Datenzeile.objects.create(
             import_lauf=self.lauf[kanal],
             zeile_nr=self.nr,
-            bestellnummer=beleg,
+            position=beleg,
             belegzeit=datetime(2026, 3, 5, tzinfo=UTC),
             kanal=kanal,
             artikel=artikel,
