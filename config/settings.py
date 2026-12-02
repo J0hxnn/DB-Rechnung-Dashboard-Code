@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -126,5 +127,47 @@ STATIC_URL = "static/"
 MAILERS = {
     "default": {
         "BACKEND": "django.core.mail.backends.console.EmailBackend",
+    },
+}
+
+
+# --- Sicherheits-Protokoll (T-042) ---
+MIDDLEWARE += ["apps.accounts.security_log.SecurityLogMiddleware"]
+CSRF_FAILURE_VIEW = "apps.accounts.security_log.csrf_failure"
+
+_SECURITY_LOG_FILE = os.environ.get(
+    "SECURITY_LOG_FILE", ""
+)  # z. B. /var/log/controlling/security.log
+_SECURITY_HANDLERS = ["security_console"] + (
+    ["security_file"] if _SECURITY_LOG_FILE else []
+)
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"security": {"format": "%(asctime)s %(message)s"}},
+    "handlers": {
+        "security_console": {"class": "logging.StreamHandler", "formatter": "security"},
+        # Aufbewahrung 90 Tage, danach löscht die Rotation die älteste Datei (T-042).
+        **(
+            {
+                "security_file": {
+                    "class": "logging.handlers.TimedRotatingFileHandler",
+                    "filename": _SECURITY_LOG_FILE,
+                    "when": "midnight",
+                    "backupCount": 90,
+                    "formatter": "security",
+                    "encoding": "utf-8",
+                }
+            }
+            if _SECURITY_LOG_FILE
+            else {}
+        ),
+    },
+    "loggers": {
+        "security": {
+            "handlers": _SECURITY_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        }
     },
 }
