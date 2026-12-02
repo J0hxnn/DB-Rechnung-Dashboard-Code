@@ -12,7 +12,7 @@ ergänzt; `schluessel` ist ein Text (die genutzten Schlüssel, getrennt durch Ko
 from dataclasses import dataclass
 from decimal import Decimal
 
-from apps.ads.rechnung import ausgaben_der_periode
+from apps.ads.rechnung import AdsDaten, ausgaben_der_periode
 from apps.ads.schluessel import schluessel_je_topf
 from apps.imports.models import Artikel, Kanal, Periode
 from apps.imports.stufen import pruefe_periode
@@ -140,6 +140,18 @@ class Db2Ergebnis:
         )
 
 
+def _hinweise_rueckfall(ads: AdsDaten) -> tuple[str, ...]:
+    """Hinweise zum Rückfall (T-130): Ads ohne Mapping bleiben im Upload-Kanal, nach Umsatz geschlüsselt."""
+    hinweise: list[str] = []
+    if ads.ohne_mapping > 0:
+        hinweise.append(
+            f"Werbekosten ohne Produktzuordnung ({ads.ohne_mapping:.2f} EUR) bleiben im Kanal des "
+            "Uploads und sind nach Nettoumsatz geschlüsselt (ohne Mapping)"
+        )
+    hinweise.extend(ads.hinweise)
+    return tuple(hinweise)
+
+
 def db2_je_produkt(
     periode: Periode,
     kanal: Kanal | None = None,
@@ -194,11 +206,14 @@ def db2_je_produkt(
             for a in ausgaben
             if a.topf and a.topf.art == "kanal" and a.topf.name == kanal.name
         ]
+    versand = {
+        str(a.pk) for a in artikel.values() if a.artikelnummer == VERSAND_ARTIKELNUMMER
+    }
     if vorgabe is None:
         schluessel_map = schluessel_je_topf(periode.ende)
     else:
         schluessel_map = {a.topf: vorgabe for a in ausgaben if a.topf is not None}
-    verteilung = verteile_ads(verkaeufe, ausgaben, schluessel_map)
+    verteilung = verteile_ads(verkaeufe, ausgaben, schluessel_map, ohne_ads=versand)
 
     fehlende = [int(k) for k in verteilung.artikel if int(k) not in artikel]
     for a in Artikel.objects.filter(pk__in=fehlende):
@@ -232,7 +247,7 @@ def db2_je_produkt(
         sorted(ergebnis, key=lambda z: z.artikelnummer),
         firma,
         ads.vorhanden,
-        verteilung.warnungen,
+        (*verteilung.warnungen, *_hinweise_rueckfall(ads)),
         pruefe_db2(verteilung, ausgaben),
     )
 

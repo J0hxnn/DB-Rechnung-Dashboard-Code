@@ -44,6 +44,7 @@ Texte und Prüfkriterien stehen im Aufgaben-Repo (TASKS.md); dort nichts committ
 | Keine echten Daten, keine Secrets | `scripts/check_no_data_files.sh`, gitleaks über die Historie |
 | Ein PR = eine Aufgabe, ID im Titel | Workflow `pr-regeln` (Titel enthält `T-123`) |
 | Rechenlogik ohne Django | `scripts/check_calc_no_django.sh` |
+| Keine internen Angaben (Domain, Pfade, IPs, Mails, Klarnamen) | `scripts/interne_angaben.sh` (pre-commit mit lokaler Sperrliste, CI `--ci` generisch); Platzhalter `<domain>`, `<projektordner>`, `<firma>` |
 Nicht automatisch prüfbar (Review): „Test zuerst“, Screenshot bei Oberflächen, Doku aktualisiert (siehe PR-Vorlage).
 
 ## Abhängigkeiten und Sicherheitslücken (T-023)

@@ -1,8 +1,10 @@
 # Site-Block für Betreibers vorhandenen Caddy (T-079). Betreiber kopiert die Datei in seinen Proxy-Ordner
 # und bindet sie ein (import /pfad/controlling.caddy), dann `caddy validate` und Reload.
+# {$DOMAIN}: Domain der Plattform. Entweder setzt Betreiber DOMAIN in der Umgebung seines Caddy-Containers
+# oder ersetzt den Platzhalter beim Kopieren durch die Domain; der echte Wert steht nie im Repo.
 # Voraussetzung: Betreibers Caddy hängt im Docker-Netz, in dem `web` den Alias controlling-web hat
 # (PROXY_NETZ in .env der Plattform). Die Plattform ändert nichts an Betreibers Container.
-controlling.greenbomb.shop {
+{$DOMAIN} {
 	encode zstd gzip
 
 	# T-059: Größenlimit auch am Proxy, gleicher Wert wie IMPORT_MAX_UPLOAD_BYTES (20 MB).

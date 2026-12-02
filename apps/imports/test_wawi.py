@@ -383,8 +383,8 @@ class EingabenTest(ImportBasis):
                 e[0].menge_liefer,
                 e[0].retoure_roh,
             ),
-            ("000027_8058_C9792", D("20.00"), D(2), D(2)),
-        )
+            ("000027_8058_C9792", D("20.00"), D(2), D(1)),
+        )  # Schlüssel wie Excel: nur die erste Nummer ("ext111"), die Retoure "9001" zählt nicht
         self.assertEqual(e[1].retoure_roh, D(0))  # ext222/9002 hat keine Retoure
         self.assertEqual(
             (
@@ -399,6 +399,56 @@ class EingabenTest(ImportBasis):
         self.assertEqual(
             auftragsnummern(" a , b,a,, "), ["a", "b"]
         )  # Dubletten und Leerraum weg
+
+    def test_baue_vorgaenge_setzt_ek_land_und_versandzeile(self):
+        import datetime as dt
+        from types import SimpleNamespace
+
+        from .models import StilEinstandspreis
+        from .vorgaenge_abgleich import UNBEKANNTES_LAND, baue_vorgaenge
+
+        StilEinstandspreis.objects.create(
+            nummer="000027_8058", gueltig_ab=dt.date(2026, 1, 1), preis=D("4.50")
+        )
+        iv, ir = self.lade(
+            [
+                vz(auftrag="ext111", beleg="1000001", liefer="2", preis="10,00"),
+                vz(auftrag="ext111", beleg="1000001", artikel="1000", preis="4,90"),
+                vz(auftrag="ext222", beleg="1000002", preis="10,00"),
+            ],
+            [rz(auftrag="ext111", beleg="RET_1", menge=1)],
+        )
+        verkauf = list(
+            Datenzeile.objects.filter(import_lauf=iv).select_related("artikel", "kanal")
+        )
+        retouren = list(
+            Datenzeile.objects.filter(import_lauf=ir).select_related("artikel", "kanal")
+        )
+        sls = {"1000001": SimpleNamespace(je_artikel=D("1.20"), land="Deutschland")}
+        erg = baue_vorgaenge(
+            verkauf, retouren, dt.date(2026, 1, 15), lambda belege: sls
+        )
+        v = [x for _, x in erg]
+        self.assertEqual(
+            (v[0].kanal, v[0].ek_stueck, v[0].sls_je_artikel, v[0].land),
+            ("AVO", D("4.50"), D("1.20"), "Deutschland"),
+        )
+        self.assertEqual(v[0].retoure_roh, D(1))
+        self.assertEqual(
+            (v[1].ek_stueck, v[1].sls_je_artikel, v[1].land), (D(0), D(0), "")
+        )  # Versandartikel
+        self.assertEqual(
+            (v[2].sls_je_artikel, v[2].land), (None, UNBEKANNTES_LAND)
+        )  # kein SLS-Treffer
+
+    def test_vorgangsbezeichnung(self):
+        from .wawi_eingaben import vorgangsbezeichnung
+
+        self.assertEqual(vorgangsbezeichnung("ext,int"), "ext")
+        self.assertEqual(vorgangsbezeichnung("21621638.1"), "21621638")
+        self.assertEqual(vorgangsbezeichnung("21621638,1"), "21621638")
+        self.assertEqual(vorgangsbezeichnung(" A.B "), "A.B")
+        self.assertEqual(vorgangsbezeichnung(""), "")
 
     def test_retourenzeile_zaehlt_je_verkaufszeile_nur_einmal(self):
         from .wawi_eingaben import eingaben

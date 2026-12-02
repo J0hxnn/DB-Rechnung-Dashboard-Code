@@ -1,12 +1,27 @@
 name: CI
+# CI-Minuten sparen (T-022): nur bei Pull Requests und auf main, nicht bei jedem Branch-Push; alte
+# Läufe eines PR werden bei einem neuen Push abgebrochen; reine Doku löst nichts aus. In PRs laufen
+# die schnellen Prüfungen (ruff, mypy, pytest, makemigrations, gitleaks, Skripte). Die schweren
+# Docker-Jobs (compose, compose-prod, compose-eigener-caddy) laufen auf main, nachts und per Hand.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ["**.md", "docs/**"]
   push:
     branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  schedule:
+    - cron: "23 2 * * *"  # nachts 02:23 UTC: nur die Docker-Jobs
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   checks:
+    if: github.event_name != 'schedule'
+    timeout-minutes: 25
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -26,6 +41,9 @@ jobs:
         with:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
       - run: uv python install 3.14
       - run: uv sync --locked
       - run: uv run ruff check .
@@ -41,6 +59,8 @@ jobs:
         run: uv run python manage.py check --deploy --fail-level WARNING
       - run: scripts/check_calc_no_django.sh
       - run: scripts/check_no_data_files.sh
+      - name: keine internen Angaben (IP-Adressen, Heimverzeichnisse, E-Mail-Adressen)
+        run: scripts/interne_angaben.sh --ci
       - run: scripts/check_no_float.sh
       - name: pip-audit (bekannte Sicherheitslücken in Abhängigkeiten)
         run: |
@@ -49,6 +69,8 @@ jobs:
       - run: scripts/check_no_unsafe_output.sh
       - run: scripts/check_sql.sh
   secrets:
+    if: github.event_name != 'schedule'
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -59,6 +81,8 @@ jobs:
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.0/gitleaks_8.30.0_linux_x64.tar.gz | tar -xz gitleaks
           ./gitleaks git --redact -v .
   compose:
+    if: github.event_name != 'pull_request'
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -77,28 +101,30 @@ jobs:
         run: docker compose -f compose.dev.yml logs --no-color
   compose-prod:
     # Standard-Betrieb: hinter einem vorhandenen Caddy (hier nachgestellt wie Betreibers Proxy).
+    if: github.event_name != 'pull_request'
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     env:
       POSTGRES_PASSWORD: ci-only-pw
       DJANGO_SECRET_KEY: ci-only-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJKLMNOPQRSTUVWXYZ
-      DOMAIN: controlling.greenbomb.shop
+      DOMAIN: controlling.example.test
       PROXY_NETZ: betreiber_proxy
       PROXY_CADDY: betreiber-caddy
     steps:
       - uses: actions/checkout@v4
       - name: caddy validate für den Site-Block (und ein kaputter Block fällt durch)
         run: |
-          docker run --rm -v "$PWD/deploy/caddy:/etc/caddy:ro" caddy:2 caddy validate --config /etc/caddy/test-proxy.Caddyfile
+          docker run --rm -e DOMAIN -v "$PWD/deploy/caddy:/etc/caddy:ro" caddy:2 caddy validate --config /etc/caddy/test-proxy.Caddyfile
           mkdir kaputt
           cp deploy/caddy/test-proxy.Caddyfile kaputt/
-          printf 'controlling.greenbomb.shop {\n\trequest_body {\n\t\tmax_size zwanzig\n\t}\n\treverse_proxy\n}\n' > kaputt/controlling.caddy
-          if docker run --rm -v "$PWD/kaputt:/etc/caddy:ro" caddy:2 caddy validate --config /etc/caddy/test-proxy.Caddyfile; then
+          printf 'controlling.example.test {\n\trequest_body {\n\t\tmax_size zwanzig\n\t}\n\treverse_proxy\n}\n' > kaputt/controlling.caddy
+          if docker run --rm -e DOMAIN -v "$PWD/kaputt:/etc/caddy:ro" caddy:2 caddy validate --config /etc/caddy/test-proxy.Caddyfile; then
             echo "caddy validate hat einen kaputten Block akzeptiert" >&2; exit 1
           fi
       - name: Betreibers Caddy nachstellen (eigener Container im externen Proxy-Netz)
         run: |
           docker network create "$PROXY_NETZ"
-          docker run -d --name "$PROXY_CADDY" --network "$PROXY_NETZ" -v "$PWD/deploy/caddy:/etc/caddy:ro" \
+          docker run -d --name "$PROXY_CADDY" --network "$PROXY_NETZ" -e DOMAIN -v "$PWD/deploy/caddy:/etc/caddy:ro" \
             caddy:2 caddy run --config /etc/caddy/test-proxy.Caddyfile
       - name: Image bauen und mit deploy.sh ausrollen (migrate, stufen_anlegen, Healthcheck)
         run: |
@@ -147,8 +173,8 @@ jobs:
           cat > klient.sh <<'SH'
           set -eu
           echo "KLIENT_IP=$(hostname -i | awk '{print $1}')"
-          u=https://controlling.greenbomb.shop
-          c="curl -sk --connect-to controlling.greenbomb.shop:443:betreiber-caddy:443 -c /tmp/j -b /tmp/j -H X-Forwarded-For:6.6.6.6"
+          u=https://controlling.example.test
+          c="curl -sk --connect-to controlling.example.test:443:betreiber-caddy:443 -c /tmp/j -b /tmp/j -H X-Forwarded-For:198.51.100.66"
           $c -D /tmp/kopf -o /tmp/seite "$u/login/"
           echo "SEITE $(head -1 /tmp/kopf | tr -d '\r')"
           grep -i '^strict-transport-security' /tmp/kopf | tr -d '\r'
@@ -170,8 +196,8 @@ jobs:
           docker compose -f compose.prod.yml logs --no-color web | grep 'ereignis=login_fehlgeschlagen' | tee sicherheitslog.txt
           grep -q "ip=\"$klient\"" sicherheitslog.txt
           caddyip=$(docker inspect -f '{{ (index .NetworkSettings.Networks "'"$PROXY_NETZ"'").IPAddress }}' "$PROXY_CADDY")
-          if grep -qE "ip=\"($caddyip|6.6.6.6)\"" sicherheitslog.txt; then echo "Log zeigt Caddy-IP oder gefälschte IP" >&2; exit 1; fi
-          echo "Client-IP im Log: $klient (nicht Caddy $caddyip, nicht gefälscht 6.6.6.6)"
+          if grep -qE "ip=\"($caddyip|198.51.100.66)\"" sicherheitslog.txt; then echo "Log zeigt Caddy-IP oder gefälschte IP" >&2; exit 1; fi
+          echo "Client-IP im Log: $klient (nicht Caddy $caddyip, nicht gefälscht 198.51.100.66)"
       - name: Deploy- und Rollback-Probe
         run: scripts/rollback_probe.sh 2>&1 | tee rollback-probe.log
       - uses: actions/upload-artifact@v4
@@ -186,6 +212,8 @@ jobs:
           docker logs "$PROXY_CADDY" || true
   compose-eigener-caddy:
     # Fallback: eigener Caddy mit Profil caddy (80/443, Domain per ENV, /data auf Volume).
+    if: github.event_name != 'pull_request'
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     env:
       POSTGRES_PASSWORD: ci-only-pw
@@ -224,7 +252,7 @@ jobs:
           projekt=$(docker compose -f compose.prod.yml ps -q caddy | xargs docker inspect -f '{{ index .Config.Labels "com.docker.compose.project" }}')
           cat > klient.sh <<'SH'
           set -eu
-          c="curl -sk --connect-to localhost:443:caddy:443 -c /tmp/j -b /tmp/j -H X-Forwarded-For:6.6.6.6"
+          c="curl -sk --connect-to localhost:443:caddy:443 -c /tmp/j -b /tmp/j -H X-Forwarded-For:198.51.100.66"
           token=$($c https://localhost/login/ | grep -o 'name="csrfmiddlewaretoken" value="[^"]*"' | head -1 | sed 's/.*value="//; s/"$//')
           $c -o /dev/null -w "LOGIN-POST %{http_code}\n" -e https://localhost/login/ --data-urlencode "csrfmiddlewaretoken=$token" --data-urlencode "username=gibtesnicht" --data-urlencode "password=falsch" https://localhost/login/
           SH
@@ -232,7 +260,7 @@ jobs:
           grep -q "^LOGIN-POST 200" klient.txt
           docker compose -f compose.prod.yml logs --no-color web | grep 'ereignis=login_fehlgeschlagen' | tee sicherheitslog.txt
           grep -q 'ip="10.254.77.50"' sicherheitslog.txt
-          if grep -qE 'ip="(10.254.77.10|6.6.6.6)"' sicherheitslog.txt; then echo "Log zeigt Caddy-IP oder gefälschte IP" >&2; exit 1; fi
+          if grep -qE 'ip="(10.254.77.10|198.51.100.66)"' sicherheitslog.txt; then echo "Log zeigt Caddy-IP oder gefälschte IP" >&2; exit 1; fi
       - name: Logs bei Fehler
         if: failure()
         run: docker compose -f compose.prod.yml logs --no-color || true
@@ -240,6 +268,7 @@ jobs:
     # Nur auf main: Image bauen und mit dem Git-SHA nach GHCR schieben (privates Paket des Repos).
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [checks, compose, compose-prod, compose-eigener-caddy, secrets]
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     permissions:
       contents: read

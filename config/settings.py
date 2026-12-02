@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     "apps.ads",
     "apps.sls",
     "apps.pflege",
+    "apps.provision",
 ]
 
 MIDDLEWARE = [
@@ -263,7 +264,7 @@ IMPRESSUM_URL = os.environ.get(
     "IMPRESSUM_URL", "#"
 )  # OFFEN (Johann): URL des Firmen-Impressums
 DATENSCHUTZ_VERANTWORTLICHER = os.environ.get(
-    "DATENSCHUTZ_VERANTWORTLICHER", "Liebegott GbR [Anschrift und Kontakt ergänzen]"
+    "DATENSCHUTZ_VERANTWORTLICHER", "<firma> [Anschrift und Kontakt ergänzen]"
 )
 DATENSCHUTZ_STANDORT_TEXT = os.environ.get("DATENSCHUTZ_STANDORT_TEXT", "")
 LOG_AUFBEWAHRUNG_TAGE = int(os.environ.get("LOG_AUFBEWAHRUNG_TAGE", "14"))

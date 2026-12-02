@@ -4,7 +4,7 @@ OFFEN (Johann): Angaben in [eckigen Klammern] sind Annahmen und müssen bestäti
 
 | Feld | Inhalt |
 |---|---|
-| Verantwortlicher | Liebegott GbR [Anschrift ergänzen] |
+| Verantwortlicher | <firma> [Anschrift ergänzen] |
 | Bezeichnung | Controlling/DB-Rechnung |
 | Zweck | Interne Deckungsbeitragsrechnung aus Warenwirtschaft, TB.One, Avocado Store |
 | Betroffene | [Kunden (Name, Anschrift in Bestellungen?), Nutzer der Plattform (2 Personen)] – Prüfung in T-005 |

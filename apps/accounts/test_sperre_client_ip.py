@@ -66,7 +66,7 @@ class GesperrteIpTest(TestCase):
                     "fuchs.k7",
                     RICHTIG,
                     ip="203.0.113.9",
-                    headers={"x-forwarded-for": "8.8.8.8"},
+                    headers={"x-forwarded-for": "198.51.100.8"},
                 )
             )
         )
@@ -121,6 +121,6 @@ class OhneMiddlewareTest(TestCase):
             "fuchs.k7",
             RICHTIG,
             ip="203.0.113.9",
-            headers={"x-forwarded-for": "9.9.9.9"},
+            headers={"x-forwarded-for": "198.51.100.9"},
         )
         self.assertFalse(eingeloggt(r))

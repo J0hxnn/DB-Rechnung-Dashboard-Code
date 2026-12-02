@@ -7,10 +7,18 @@
 # Eigener Caddy (nur wenn kein Proxy da ist): `--profile caddy` bzw. COMPOSE_PROFILES=caddy in .env.
 #
 # Geheimnisse stehen in .env (nicht im Repo), Vorlage: .env.prod.example
+# Log-Größe begrenzen (T-015): jeder Dienst nimmt diesen Anker (`logging: *logging`), sonst
+# wächst das Docker-Log ohne Grenze. Eine Prüfung in tests/test_compose_logging.py erzwingt das.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
 services:
   db:
     image: postgres:18
     restart: unless-stopped
+    logging: *logging
     user: postgres # kein Root; das Volume übernimmt den Besitzer aus dem Image
     security_opt:
       - no-new-privileges:true
@@ -31,6 +39,7 @@ services:
     image: ${WEB_IMAGE:-db-rechnung-web:local}
     build: .
     restart: unless-stopped
+    logging: *logging
     user: "10001:10001" # kein Root (gleicher Benutzer wie im Dockerfile)
     cap_drop:
       - ALL
@@ -75,6 +84,7 @@ services:
     profiles: ["caddy"]
     image: caddy:2
     restart: unless-stopped
+    logging: *logging
     cap_drop:
       - ALL
     cap_add:

@@ -20,7 +20,7 @@ negativem DB2.
 """
 
 from collections import defaultdict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import Enum
@@ -162,9 +162,16 @@ def verteile_ads(
     ausgaben: Sequence[Ausgabe],
     schluessel: Mapping[Topf, Schluessel] | None = None,
     verteiler: Verteiler | None = None,
+    ohne_ads: Collection[str] = (),
 ) -> AdsVerteilung:
-    """Verteilt die Ausgaben auf Produkte und Firmenebene und liefert DB2 je Produkt."""
+    """Verteilt die Ausgaben auf Produkte und Firmenebene und liefert DB2 je Produkt.
+
+    `ohne_ads`: Artikel, die nie Werbekosten bekommen (der Versand, Artikel 1000). Sie erhalten
+    kein Gewicht im Verteilschlüssel; Ads, die direkt auf sie gebucht wären, gehen mit Hinweis
+    auf die Firmenebene. Ihre Zeile (Umsatz, DB1) bleibt in der Auswertung.
+    """
     schluessel = schluessel or {}
+    gesperrt = frozenset(ohne_ads)
     umsatz: dict[str, Decimal] = defaultdict(lambda: NULL)
     stueck: dict[str, Decimal] = defaultdict(lambda: NULL)
     db1: dict[str, Decimal] = defaultdict(lambda: NULL)
@@ -187,11 +194,15 @@ def verteile_ads(
     klicks: dict[str, Decimal] = defaultdict(lambda: NULL)
     toepfe: dict[Topf, Decimal] = defaultdict(lambda: NULL)
     firma = NULL
+    gesperrt_warnung: set[str] = set()
     for a in ausgaben:
         ziel = a.artikel or (
             a.topf.name if a.topf and a.topf.art == "artikel" else None
         )
-        if ziel is not None:
+        if ziel is not None and ziel in gesperrt:
+            firma += a.betrag
+            gesperrt_warnung.add(ziel)
+        elif ziel is not None:
             direkt[ziel] += a.betrag
             klicks[ziel] += a.klicks
         elif a.topf is not None:
@@ -208,11 +219,11 @@ def verteile_ads(
         gewichte: dict[str, Decimal] = {}
         if topf.art == "kanal":
             for (kanal, artikel), (u, s, d) in je_kanal.items():
-                if kanal == topf.name:
+                if kanal == topf.name and artikel not in gesperrt:
                     gewichte[artikel] = _gewicht(art, u, s, d, klicks[artikel])
         else:
             for artikel, g in gruppe.items():
-                if g == topf.name:
+                if g == topf.name and artikel not in gesperrt:
                     gewichte[artikel] = _gewicht(
                         art,
                         umsatz[artikel],
@@ -237,6 +248,10 @@ def verteile_ads(
             geschluesselt[artikel] += anteil
             genutzt[artikel].add(art.value)
 
+    warnungen.extend(
+        f"Artikel {artikel} bekommt keine Ads (Versand): direkt gebuchte Ads auf die Firmenebene"
+        for artikel in sorted(gesperrt_warnung)
+    )
     alle = set(umsatz) | set(direkt) | set(geschluesselt)
     ergebnis = {
         artikel: ArtikelAds(
