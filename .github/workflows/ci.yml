@@ -42,6 +42,7 @@ jobs:
         run: uv run python manage.py check --deploy --fail-level WARNING
       - run: scripts/check_calc_no_django.sh
       - run: scripts/check_no_data_files.sh
+      - run: scripts/check_no_unsafe_output.sh
   secrets:
     runs-on: ubuntu-latest
     steps:
