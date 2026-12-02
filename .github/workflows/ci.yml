@@ -1,0 +1,53 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: db_rechnung
+          POSTGRES_USER: db_rechnung
+          POSTGRES_PASSWORD: ci-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U db_rechnung"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://db_rechnung:ci-only@127.0.0.1:5432/db_rechnung
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install 3.14
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy .
+      - run: uv run pytest
+      - run: uv run python manage.py makemigrations --check --dry-run
+      - name: check --deploy mit Produktions-Settings
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings_prod
+          DJANGO_SECRET_KEY: ci-only-${{ github.run_id }}-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGH
+          DJANGO_ALLOWED_HOSTS: example.invalid
+        run: uv run python manage.py check --deploy --fail-level WARNING
+      - run: scripts/check_calc_no_django.sh
+      - run: scripts/check_no_data_files.sh
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks über die gesamte Historie
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.0/gitleaks_8.30.0_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks git --redact -v .
