@@ -65,7 +65,7 @@ class ExcelKennzahlen(TestCase):
         Datenzeile.objects.create(
             import_lauf=self.lauf,
             zeile_nr=self.nr,
-            bestellnummer=beleg,
+            position=beleg,
             belegzeit=datetime(2026, 3, 5, tzinfo=UTC),
             kanal=self.kanal,
             artikel=artikel,

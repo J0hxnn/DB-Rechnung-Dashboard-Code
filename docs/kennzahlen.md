@@ -9,7 +9,7 @@ an einer Stelle: `KENNZAHLEN` in `apps/reports/kennzahlen.py`.
 | Nettoumsatz | Summe der Erlöszeilen, netto (Versand im Erlös, Artikel 1000) | ja |
 | **Deckungsbeitrag** (hervorgehoben) | Erlöse − variable Kosten (Stufen mit Bezug Artikel/Bestellung) | „Summe DB“ |
 | DB-Quote | DB / Nettoumsatz | – |
-| Belege | Anzahl verschiedener Belegnummern der Erlöszeilen (`BELEG_FELD` in `auswertung.py`) | „Anzahl Belege“ |
+| Belege | Anzahl verschiedener Belegnummern der Erlöszeilen (Excel: Spalte Belegnummer, 7-stellige Zahl; Feld `position` der Datenzeile, Einstellung `BELEG_FELD` in `auswertung.py`) | „Anzahl Belege“ |
 | DB je Beleg | DB / Belege | „DB je Beleg“ |
 | Artikelzeilen | Erlöszeilen mit Artikel, **ohne Artikel 1000** (Versand) | „Anzahl Artikelzeilen“ |
 | DB je Artikelzeile | DB / Artikelzeilen | „DB je Artikelzeile“ |
@@ -22,6 +22,5 @@ rechnet mit Decimal über `calc/formeln.py`, gerundet wird erst bei der Anzeige.
 (kein Teil der Excel); wer sie zeigen will, nimmt sie in `KENNZAHLEN` auf (höchstens acht). Die
 **Retourenquote** fehlt, bis die Retourendaten als Quelle feststehen [E].
 
-**Offen [E]:** Welche Stufen variabel und welche fix sind (`VARIABLE_BEZUGSOBJEKTE`), und welches Feld
-der Datenzeile die Belegnummer trägt (`BELEG_FELD`): Standard `bestellnummer`; legt die WaWi-Vorlage die
-Belegnummer in `position` ab, dort umstellen.
+**Offen [E]:** Welche Stufen variabel und welche fix sind (`VARIABLE_BEZUGSOBJEKTE`). Die Belegnummer liegt in `position` (`BELEG_FELD`), wie es die WaWi-Vorlage ablegt;
+bei Daten, deren Belegnummer in `bestellnummer` steht, dort umstellen.
