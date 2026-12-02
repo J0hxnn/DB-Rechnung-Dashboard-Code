@@ -1,0 +1,12 @@
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks
+  - repo: local
+    hooks:
+      - id: calc-ohne-django
+        name: calc/ ohne Django
+        entry: scripts/check_calc_no_django.sh
+        language: system
+        pass_filenames: false
