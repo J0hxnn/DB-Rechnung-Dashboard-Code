@@ -31,3 +31,8 @@ GitHub Free schützt `main` in privaten Repos nicht technisch. Ersatzregel: Kein
 
 ## Aufgaben
 Texte und Prüfkriterien stehen im Aufgaben-Repo (TASKS.md); dort nichts committen.
+
+## Abhängigkeiten und Sicherheitslücken (T-023)
+- Dependabot prüft wöchentlich Python-Pakete (uv), Docker-Images und GitHub Actions (`.github/dependabot.yml`).
+- Fristen für bekannte Sicherheitslücken: **kritisch innerhalb von 7 Tagen, hoch innerhalb von 30 Tagen** beheben (aktualisieren oder dokumentiert begründen).
+- `pip-audit` läuft als CI-Schritt, sobald die CI (T-022) steht.
