@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+from datetime import timedelta
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -37,6 +38,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "axes",
     "apps.accounts",
     "apps.imports",
     "apps.reports",
@@ -52,6 +54,7 @@ MIDDLEWARE = [
     "apps.accounts.middleware.PasswortWechselErzwingenMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "axes.middleware.AxesMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -139,3 +142,20 @@ MAILERS = {
         "BACKEND": "django.core.mail.backends.console.EmailBackend",
     },
 }
+
+
+# --- Brute-Force-Schutz (T-032, django-axes) ---------------------------------
+# Gezaehlt wird je Benutzername UND je IP getrennt: Wer einen von beiden ueberschreitet,
+# wird gesperrt. Schwellwerte: 10 Fehlversuche, Sperre 30 Minuten; Fehlversuche werden nach
+# erfolgreichem Login zurueckgesetzt. Entsperren sofort per Befehl:
+#   manage.py axes_reset_username <name>   |   manage.py axes_reset_ip <ip>   |   manage.py axes_reset
+AUTHENTICATION_BACKENDS = [
+    "axes.backends.AxesStandaloneBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
+AXES_FAILURE_LIMIT = 10
+AXES_COOLOFF_TIME = timedelta(minutes=30)
+AXES_LOCKOUT_PARAMETERS = ["username", "ip_address"]
+AXES_RESET_ON_SUCCESS = True
+# Hinter Caddy (ein Proxy): Client-IP aus dem letzten X-Forwarded-For-Eintrag (siehe clientip.py).
+AXES_CLIENT_IP_CALLABLE = "apps.accounts.clientip.client_ip"

@@ -60,7 +60,7 @@ class ErstesPasswortTest(TestCase):
     def setUp(self):
         self.pw = konten_anlegen("fuchs.k7")["fuchs.k7"]
         self.c = Client()
-        self.assertTrue(self.c.login(username="fuchs.k7", password=self.pw))
+        self.c.force_login(get_user_model().objects.get(username="fuchs.k7"))
 
     def test_erzwungener_wechsel_vor_allem_anderen(self):
         for pfad in ["/", "/datenschutz/", "/irgendwas/"]:
@@ -86,7 +86,7 @@ class ErstesPasswortTest(TestCase):
 
     def test_wechsel_hebt_zwang_auf_und_beendet_andere_sitzungen(self):
         zweite = Client()
-        self.assertTrue(zweite.login(username="fuchs.k7", password=self.pw))
+        zweite.force_login(get_user_model().objects.get(username="fuchs.k7"))
         with_patch = self._ohne_hibp()
         with with_patch:
             r = self.c.post(
