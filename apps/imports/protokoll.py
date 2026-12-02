@@ -10,9 +10,26 @@ from typing import Any
 from django.db.models import Model
 from django.db.models.signals import post_delete, post_save, pre_save
 
-from .models import Aenderung, Artikel, Kanal, Kostenart
+from .models import (
+    Aenderung,
+    Artikel,
+    Artikelgruppe,
+    Einstandspreis,
+    Gebuehrenregel,
+    Kanal,
+    Kostenart,
+    Stufe,
+)
 
-PROTOKOLLIERTE_MODELLE: tuple[type[Model], ...] = (Kanal, Artikel, Kostenart)
+PROTOKOLLIERTE_MODELLE: tuple[type[Model], ...] = (
+    Kanal,
+    Artikel,
+    Artikelgruppe,
+    Einstandspreis,
+    Gebuehrenregel,
+    Kostenart,
+    Stufe,
+)
 
 _nutzer: ContextVar[Any] = ContextVar("aenderung_nutzer", default=None)
 
@@ -30,8 +47,11 @@ def _text(wert: object) -> str:
 
 
 def _werte(objekt: Model) -> dict[str, str]:
+    """Feldwerte als Text; Verweise als lesbarer Name statt als Id."""
     return {
-        f.name: _text(f.value_from_object(objekt))
+        f.name: _text(
+            getattr(objekt, f.name) if f.is_relation else f.value_from_object(objekt)
+        )
         for f in objekt._meta.concrete_fields
         if not f.primary_key
     }

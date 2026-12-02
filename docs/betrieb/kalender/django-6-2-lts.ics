@@ -1,0 +1,17 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Controlling-Plattform//Betrieb//DE
+BEGIN:VEVENT
+UID:django-6-2-lts@controlling-plattform
+DTSTAMP:20261202T000000Z
+DTSTART;VALUE=DATE:20270901
+DTEND;VALUE=DATE:20270902
+SUMMARY:Controlling-Plattform: Upgrade auf Django 6.2 LTS beginnen (fertig bis 01.12.2027)
+DESCRIPTION:Django 6.1 bekommt danach keine Sicherheitsupdates. Siehe T-085.
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Controlling-Plattform: Upgrade auf Django 6.2 LTS beginnen (fertig bis 01.12.2027)
+TRIGGER:-P7D
+END:VALARM
+END:VEVENT
+END:VCALENDAR

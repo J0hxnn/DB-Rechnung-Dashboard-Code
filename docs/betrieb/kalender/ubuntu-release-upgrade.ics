@@ -1,0 +1,17 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Controlling-Plattform//Betrieb//DE
+BEGIN:VEVENT
+UID:ubuntu-release-upgrade@controlling-plattform
+DTSTAMP:20261202T000000Z
+DTSTART;VALUE=DATE:20280901
+DTEND;VALUE=DATE:20280902
+SUMMARY:Server: Ubuntu-Release-Upgrade planen (fertig bis 01.03.2029, mit Betreiber)
+DESCRIPTION:Standard-Support der aktuellen Ubuntu-LTS endet Mai 2029. Siehe T-085.
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Server: Ubuntu-Release-Upgrade planen (fertig bis 01.03.2029, mit Betreiber)
+TRIGGER:-P7D
+END:VALARM
+END:VEVENT
+END:VCALENDAR
