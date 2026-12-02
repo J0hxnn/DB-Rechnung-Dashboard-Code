@@ -1,0 +1,22 @@
+#!/bin/sh
+# T-049: Verzweigungsabdeckung von calc/ mindestens 95 %, calc-Tests unter 5 Sekunden.
+# Nutzung im Repo-Root: scripts/check_calc_coverage.sh
+set -e
+MIN=95
+MAX_SEKUNDEN=5
+TESTS="tests.test_rundung tests.test_netto tests.test_formeln tests.test_calc_rein"
+COV="uv run --with coverage==7.14.0 coverage"
+
+$COV run --branch --source=calc manage.py test $TESTS
+$COV report -m --fail-under="$MIN"
+
+# Messung der reinen Testlaufzeit ohne Coverage-Overhead
+t0=$(date +%s)
+uv run python manage.py test $TESTS >/dev/null 2>&1
+t1=$(date +%s)
+dauer=$((t1 - t0))
+echo "calc-Tests: ${dauer}s (Grenze ${MAX_SEKUNDEN}s)"
+if [ "$dauer" -ge "$MAX_SEKUNDEN" ]; then
+  echo "calc-Tests zu langsam"
+  exit 1
+fi

@@ -9,6 +9,7 @@ Zeitstempel sind zeitzonenbewusst (USE_TZ); die Zeitzonenregel folgt in T-106.
 Stammdaten sind hier nur das Minimum; Gültigkeit und Pflegemasken folgen in T-046.
 """
 
+from django.conf import settings
 from django.db import models
 
 GELD = {"max_digits": 14, "decimal_places": 2}
@@ -82,7 +83,16 @@ class Kostenart(models.Model):
 
 
 class Import(models.Model):
-    """Ein Importlauf; jede Datenzeile verweist darauf (Import-ID)."""
+    """Ein Importlauf; jede Datenzeile verweist darauf (Import-ID).
+
+    Protokollfelder für T-061 bis T-068. `kontrollsummen` enthält Beträge als
+    Strings (z. B. {"summe_netto": "1234.50"}), nie als JSON-Zahl (kein float).
+    """
+
+    class Status(models.TextChoices):
+        VORSCHAU = "vorschau", "Vorschau"
+        UEBERNOMMEN = "uebernommen", "Übernommen"
+        ZURUECKGENOMMEN = "zurueckgenommen", "Zurückgenommen"
 
     periode = models.ForeignKey(
         Periode, on_delete=models.PROTECT, related_name="importe"
@@ -92,12 +102,63 @@ class Import(models.Model):
         max_length=255, help_text="Dateiname oder Quellbezeichnung"
     )
     erstellt = models.DateTimeField(auto_now_add=True)
+    nutzer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="importe",
+    )
+    datei_name = models.CharField(max_length=255, blank=True)
+    datei_hash = models.CharField(max_length=64, blank=True, db_index=True)
+    datei_pfad = models.CharField(max_length=500, blank=True)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.VORSCHAU
+    )
+    vorlage = models.CharField(max_length=100, blank=True)
+    zeilen_ok = models.PositiveIntegerField(default=0)
+    zeilen_warnung = models.PositiveIntegerField(default=0)
+    zeilen_fehler = models.PositiveIntegerField(default=0)
+    kontrollsummen = models.JSONField(default=dict, blank=True)
+    uebernommen_am = models.DateTimeField(null=True, blank=True)
+    zurueckgenommen_am = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ("-erstellt",)
 
     def __str__(self):
         return f"Import {self.pk} ({self.periode}, {self.kanal})"
+
+
+class Importzeile(models.Model):
+    """Staging-Zeile für die Importvorschau; Datenzeile hält nur Übernommenes.
+
+    `rohwerte`: Beträge als Strings, nie als JSON-Zahl (kein float).
+    """
+
+    class Status(models.TextChoices):
+        OK = "ok", "ok"
+        WARNUNG = "warnung", "Warnung"
+        FEHLER = "fehler", "Fehler"
+
+    import_lauf = models.ForeignKey(
+        Import, on_delete=models.CASCADE, related_name="vorschau_zeilen"
+    )
+    zeile_nr = models.PositiveIntegerField(help_text="Zeilennummer in der Quelldatei")
+    rohwerte = models.JSONField(default=dict)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.OK)
+    meldungen = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        ordering = ("import_lauf", "zeile_nr")
+        constraints = (
+            models.UniqueConstraint(
+                fields=["import_lauf", "zeile_nr"], name="importzeile_nr_je_import"
+            ),
+        )
+
+    def __str__(self):
+        return f"Vorschau {self.import_lauf_id}/{self.zeile_nr}"
 
 
 class Datenzeile(models.Model):
@@ -110,6 +171,7 @@ class Datenzeile(models.Model):
     )
     zeile_nr = models.PositiveIntegerField(help_text="Zeilennummer in der Quelldatei")
     bestellnummer = models.CharField(max_length=64, blank=True)
+    position = models.CharField(max_length=32, blank=True, default="")
     belegzeit = models.DateTimeField()
     kanal = models.ForeignKey(Kanal, on_delete=models.PROTECT, related_name="zeilen")
     artikel = models.ForeignKey(
@@ -135,6 +197,14 @@ class Datenzeile(models.Model):
         constraints = (
             models.UniqueConstraint(
                 fields=["import_lauf", "zeile_nr"], name="datenzeile_nr_je_import"
+            ),
+        )
+        # Fachlicher Schlüssel (T-066) ist noch offen [E]; bis die Excel da ist
+        # nur ein Suchindex, keine Eindeutigkeit.
+        indexes = (
+            models.Index(
+                fields=["kanal", "bestellnummer", "position"],
+                name="datenzeile_schluessel",
             ),
         )
 
