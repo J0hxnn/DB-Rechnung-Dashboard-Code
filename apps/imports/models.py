@@ -12,10 +12,14 @@ Stammdaten sind hier nur das Minimum; Gültigkeit und Pflegemasken folgen in T-0
 from django.conf import settings
 from django.db import models
 
-GELD = {"max_digits": 14, "decimal_places": 2}
-PREIS = {"max_digits": 14, "decimal_places": 4}
-SATZ = {"max_digits": 5, "decimal_places": 4}
-MENGE = {"max_digits": 12, "decimal_places": 3}
+GELD_STELLEN = 14
+GELD_NACHKOMMA = 2
+PREIS_STELLEN = 14
+PREIS_NACHKOMMA = 4
+SATZ_STELLEN = 5
+SATZ_NACHKOMMA = 4
+MENGE_STELLEN = 12
+MENGE_NACHKOMMA = 3
 
 
 class Periode(models.Model):
@@ -60,7 +64,9 @@ class Kanal(models.Model):
 class Artikel(models.Model):
     artikelnummer = models.CharField(max_length=64, unique=True)
     bezeichnung = models.CharField(max_length=255)
-    einstandspreis = models.DecimalField(null=True, blank=True, **PREIS)
+    einstandspreis = models.DecimalField(
+        null=True, blank=True, max_digits=PREIS_STELLEN, decimal_places=PREIS_NACHKOMMA
+    )
 
     class Meta:
         ordering = ("artikelnummer",)
@@ -184,10 +190,14 @@ class Datenzeile(models.Model):
         on_delete=models.PROTECT,
         related_name="zeilen",
     )
-    betrag = models.DecimalField(**GELD)
+    betrag = models.DecimalField(max_digits=GELD_STELLEN, decimal_places=GELD_NACHKOMMA)
     basis = models.CharField(max_length=6, choices=Basis.choices)
-    steuersatz = models.DecimalField(null=True, blank=True, **SATZ)
-    menge = models.DecimalField(null=True, blank=True, **MENGE)
+    steuersatz = models.DecimalField(
+        null=True, blank=True, max_digits=SATZ_STELLEN, decimal_places=SATZ_NACHKOMMA
+    )
+    menge = models.DecimalField(
+        null=True, blank=True, max_digits=MENGE_STELLEN, decimal_places=MENGE_NACHKOMMA
+    )
 
     class Meta:
         ordering = (

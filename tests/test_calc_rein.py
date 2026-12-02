@@ -24,17 +24,16 @@ def verstoesse(quelltext: str) -> list[str]:
     gefunden = []
     for knoten in ast.walk(ast.parse(quelltext)):
         if isinstance(knoten, ast.Import):
-            namen = [a.name for a in knoten.names]
+            for alias in knoten.names:
+                if alias.name.split(".")[0] in VERBOTENE_MODULE:
+                    gefunden.append(f"Import {alias.name} (Zeile {knoten.lineno})")
         elif isinstance(knoten, ast.ImportFrom):
-            namen = [knoten.module or ""]
-        else:
-            namen = []
-        for name in namen:
-            if name.split(".")[0] in VERBOTENE_MODULE:
-                gefunden.append(f"Import {name} (Zeile {knoten.lineno})")
-        if isinstance(knoten, ast.Constant) and isinstance(knoten.value, float):
+            modul = knoten.module or ""
+            if modul.split(".")[0] in VERBOTENE_MODULE:
+                gefunden.append(f"Import {modul} (Zeile {knoten.lineno})")
+        elif isinstance(knoten, ast.Constant) and isinstance(knoten.value, float):
             gefunden.append(f"float-Literal {knoten.value} (Zeile {knoten.lineno})")
-        if isinstance(knoten, ast.Name) and knoten.id == "float":
+        elif isinstance(knoten, ast.Name) and knoten.id == "float":
             gefunden.append(f"float (Zeile {knoten.lineno})")
     return gefunden
 
