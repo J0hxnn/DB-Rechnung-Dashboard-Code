@@ -5,8 +5,9 @@ Zwei Arten laut Kostenart:
 - "über Laufzeit": ``ueber_laufzeit`` (Beginn- bis Endmonat, beide eingeschlossen)
 
 Regel für Restcents (vorläufig, Excel-Abgleich offen: T-002/T-058; umstellbar über REST_AUF):
-Der Betrag wird in ganzen Cent auf die Monate verteilt. Gleiche Anteile sind der
-auf den Cent abgerundete Wert (zur Null hin); die übrigen Cents (Rest) bekommen die
+Der Betrag wird in ganzen Cent auf die Monate verteilt (Largest Remainder, calc/verteilung.py;
+bei gleichen Gewichten gleichen sich alle Reste, der Gleichstand entscheidet). Gleiche Anteile
+sind der auf den Cent abgerundete Wert (zur Null hin); die übrigen Cents (Rest) bekommen die
 **ersten Monate je einen Cent** zusätzlich. So ist die Summe über alle Monate immer
 exakt der Ausgangsbetrag, und kein Monat weicht um mehr als einen Cent vom Nachbarn ab.
 Beispiel 100,00 € auf 12 Monate: 4 Monate je 8,34 €, 8 Monate je 8,33 € (Summe 100,00 €).
@@ -15,46 +16,34 @@ Negative Beträge (Gutschriften) werden spiegelbildlich verteilt.
 
 from decimal import Decimal
 
-from calc.rundung import runde
-
-CENT = Decimal("0.01")
+from calc.verteilung import betrag_in_cent, cent_in_betrag, largest_remainder
 
 # Die EINE Stelle für die Restcent-Regel (umstellbar, sobald die Excel-Logik aus T-002/T-058
 # geklärt ist): "erste" = die ersten Monate bekommen je einen Cent mehr, "letzte" = die letzten.
 REST_AUF = "erste"
 
 
-def _bekommt_restcent(index: int, rest: int, monate: int) -> bool:
+def _vorrang(monate: int) -> list[int]:
+    """Wer bei gleichem Rest zuerst einen Cent bekommt (aufsteigend sortiert)."""
     if REST_AUF == "erste":
-        return index < rest
+        return list(range(monate))
     if REST_AUF == "letzte":
-        return index >= monate - rest
+        return [-i for i in range(monate)]
     raise ValueError(f"Unbekannte Restcent-Regel: {REST_AUF}")
 
 
-def _pruefe_betrag(betrag: Decimal) -> int:
-    """Gibt den Betrag in ganzen Cent zurück; lehnt float, NaN und Bruchteile von Cent ab."""
-    if isinstance(betrag, bool) or not isinstance(betrag, Decimal):
-        raise TypeError(f"Decimal erwartet, nicht {type(betrag).__name__}")
-    if not betrag.is_finite():
-        raise ValueError(f"Keine endliche Zahl: {betrag}")
-    if runde(betrag) != betrag:
-        raise ValueError(f"{betrag} ist kein ganzer Cent-Betrag (keine stille Rundung)")
-    return int(betrag.scaleb(2))
-
-
 def verteile(betrag: Decimal, monate: int) -> list[Decimal]:
-    """Verteilt `betrag` auf `monate` Monate, Summe == betrag auf den Cent."""
+    """Verteilt `betrag` auf `monate` Monate, Summe == betrag auf den Cent.
+
+    Gleiche Gewichte; die Restcents verteilt dieselbe Largest-Remainder-Logik wie T-114
+    (calc/verteilung.py), der Gleichstand folgt REST_AUF.
+    """
     if isinstance(monate, bool) or not isinstance(monate, int) or monate < 1:
         raise ValueError("monate muss eine ganze Zahl >= 1 sein")
-    cent = _pruefe_betrag(betrag)
-    vorzeichen = -1 if cent < 0 else 1
-    basis, rest = divmod(abs(cent), monate)
+    cent = betrag_in_cent(betrag)
     return [
-        Decimal(
-            vorzeichen * (basis + (1 if _bekommt_restcent(i, rest, monate) else 0))
-        ).scaleb(-2)
-        for i in range(monate)
+        cent_in_betrag(c)
+        for c in largest_remainder(cent, [1] * monate, _vorrang(monate))
     ]
 
 

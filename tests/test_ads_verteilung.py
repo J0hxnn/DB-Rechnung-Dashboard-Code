@@ -1,13 +1,14 @@
 """T-113/T-117: Ads je Produkt verteilen und DB2 rechnen (Rechenkern, handgerechnet)."""
 
 from decimal import Decimal
-from unittest import TestCase
+from unittest import TestCase, mock
 
 from calc.ads_verteilung import (
     Ausgabe,
     Schluessel,
     Topf,
     Verkauf,
+    _standard_verteiler,
     pruefe_db2,
     verteile_ads,
 )
@@ -200,6 +201,15 @@ class RandfaelleTest(TestCase):
             Topf("firma", "x")
 
     def test_ohne_verteiler_und_ohne_modul_klare_meldung(self):
-        with self.assertRaises(ImportError) as ctx:
+        # calc/verteilung.py gibt es inzwischen (T-114); das Fehlen wird nachgestellt.
+        with (
+            mock.patch("calc.ads_verteilung.import_module", side_effect=ImportError),
+            self.assertRaises(ImportError) as ctx,
+        ):
             verteile_ads(VERKAEUFE, [Ausgabe(D("10"), D(0), topf=G1)])
         self.assertIn("T-114", str(ctx.exception))
+
+    def test_standardverteiler_ist_die_centgenaue_verteilung(self):
+        from calc.verteilung import verteile
+
+        self.assertIs(_standard_verteiler(), verteile)
