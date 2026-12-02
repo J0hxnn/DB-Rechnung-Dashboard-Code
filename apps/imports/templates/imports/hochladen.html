@@ -1,20 +1,27 @@
-{% extends "imports/base.html" %}
-{% block titel %}Datei hochladen{% endblock %}
+{% extends "base.html" %}
+{% load static %}
+{% block titel %}Datei hochladen · Controlling{% endblock %}
 {% block inhalt %}
-<span class="marke">Schritt 1 von 2</span>
-<h1>Datei hochladen</h1>
-<p><a class="knopf" href="{% url 'imports:protokoll' %}">Import-Protokoll</a></p>
-<p style="color:var(--ink-2);max-width:62ch">Es wird zuerst nur eine Vorschau erzeugt. Erst „Übernehmen“ schreibt in die Auswertung.</p>
-<form method="post" enctype="multipart/form-data" class="panel">
-  {% csrf_token %}
-  {{ form.non_field_errors }}
-  {% for feld in form %}
-  <div class="feld">
-    <label for="{{ feld.id_for_label }}">{{ feld.label }}</label>
-    {{ feld }}
-    {% for f in feld.errors %}<div class="fehlertext">{{ f }}</div>{% endfor %}
+<link rel="stylesheet" href="{% static 'import.css' %}">
+<section class="band"><div class="spalte">
+  {% include "imports/_nachrichten.html" %}
+  <div class="kopf-block">
+    <span class="marke">Import · Schritt 1 von 2</span>
+    <h1>Datei hochladen</h1>
+    <p class="lead">Es wird zuerst nur eine Vorschau erzeugt. Erst „Übernehmen“ schreibt in die Auswertung.</p>
   </div>
-  {% endfor %}
-  <button class="knopf haupt" type="submit">Vorschau erzeugen</button>
-</form>
+  <p class="aktionen"><a class="knopf" href="{% url 'imports:protokoll' %}">Import-Protokoll</a></p>
+  <form method="post" enctype="multipart/form-data" class="panel formular">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {% for feld in form %}
+    <div>
+      <label for="{{ feld.id_for_label }}">{{ feld.label }}</label>
+      {{ feld }}
+      {% for f in feld.errors %}<div class="fehlertext">{{ f }}</div>{% endfor %}
+    </div>
+    {% endfor %}
+    <div><button class="knopf haupt" type="submit">Vorschau erzeugen</button></div>
+  </form>
+</div></section>
 {% endblock %}
