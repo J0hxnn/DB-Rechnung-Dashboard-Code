@@ -16,28 +16,32 @@ Including another URLconf
 """
 
 from django.contrib import admin
-from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.views import LogoutView
 from django.urls import include, path
-from django.views.generic import RedirectView
 
-from apps.accounts.views import DatenschutzView, PasswortAendernView, SiteLoginView
+from apps.accounts.views import (
+    DatenschutzView,
+    PasswortAendernView,
+    PasswortVergessenView,
+    SiteLoginView,
+    admin_anmeldung,
+)
 from apps.imports.views_aenderungen import aenderungen
 
 urlpatterns = [
     path("login/", SiteLoginView.as_view(), name="login"),
     path("logout/", LogoutView.as_view(next_page="login"), name="logout"),
     path("passwort/", PasswortAendernView.as_view(), name="passwort_aendern"),
+    path(
+        "passwort-vergessen/",
+        PasswortVergessenView.as_view(),
+        name="passwort_vergessen",
+    ),
     path("datenschutz/", DatenschutzView.as_view(), name="datenschutz"),
     path("", include("apps.reports.urls")),
     # Die Admin (Stammdatenpflege durch Superuser) hat keine eigene Login-Tür: /admin/login/ führt auf
     # unsere Anmeldung mit Brute-Force-Schutz, Protokoll und einheitlichen Antworten.
-    path(
-        "admin/login/",
-        login_not_required(
-            RedirectView.as_view(pattern_name="login", query_string=True)
-        ),
-    ),
+    path("admin/login/", admin_anmeldung, name="admin_anmeldung"),
     path("admin/", admin.site.urls),
     path("aenderungen/", aenderungen, name="aenderungen"),
     path("import/", include("apps.imports.urls")),

@@ -38,6 +38,16 @@ def faktor(wert):
     return f"{'−' if wert < 0 else ''}{text}"
 
 
+@register.filter
+def ganzzahl(wert):
+    """1234 -> '1.234' (Zählwerte wie Belege oder Artikelzeilen); NV -> 'n. v.', None -> '–'."""
+    if wert is None:
+        return "–"
+    if not isinstance(wert, Decimal):
+        return "n. v."
+    return f"{'−' if wert < 0 else ''}{abs(wert):,.0f}".replace(",", ".")
+
+
 @register.simple_tag
 def zeige(wert, art):
     """Wert je nach Art als Geld oder Prozent; None = keine Daten, NV = nicht verfügbar."""
@@ -45,6 +55,8 @@ def zeige(wert, art):
         return "–"
     if not isinstance(wert, Decimal):
         return "n. v."
+    if art == "anzahl":
+        return ganzzahl(wert)
     return prozent(wert) if art == "prozent" else euro(wert)
 
 
@@ -58,7 +70,7 @@ def abweichung(abw, art):
     plus = "+" if abw.absolut > 0 else ""
     if art == "prozent":  # Differenz von Quoten in Prozentpunkten
         return plus + prozent(abw.absolut).replace(" %", " Pkt.")
-    text = plus + euro(abw.absolut)
+    text = plus + (ganzzahl(abw.absolut) if art == "anzahl" else euro(abw.absolut))
     if isinstance(abw.relativ, Decimal):
         text += f" ({'+' if abw.relativ > 0 else ''}{prozent(abw.relativ)})"
     return text

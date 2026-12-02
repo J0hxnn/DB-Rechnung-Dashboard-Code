@@ -33,6 +33,7 @@ from .models import (
 from .pruefung import FEHLER, WARNUNG, Meldung, Pruefergebnis, pruefe_tabelle
 from .spalten import erkenne_vorlage, schlage_zuordnung_vor, uebertrage_zuordnung
 from .uploads import pruefe_upload, speichere_upload
+from .wawi import zu_standardtabelle
 
 
 class ImportFehler(Exception):
@@ -110,12 +111,18 @@ def datei_hash(datei):
 
 
 def lese_tabelle(pfad, art):
-    """Datei -> Tabelle (Liste von Zeilen, erste Zeile = Spaltenköpfe)."""
+    """Datei -> Tabelle (Liste von Zeilen, erste Zeile = Spaltenköpfe).
+
+    Ein WaWi-Export (T-100) wird dabei in die Standardtabelle umgeformt (apps/imports/wawi.py).
+    """
     if art == "xlsx":
-        return [list(z) for z in lese_xlsx(pfad)]
-    with open(pfad, "rb") as f:
-        text, _ = dekodiere(f.read())
-    return lese_csv_text(text)
+        tabelle = [list(z) for z in lese_xlsx(pfad)]
+    else:
+        with open(pfad, "rb") as f:
+            text, _ = dekodiere(f.read())
+        tabelle = lese_csv_text(text)
+    wawi = zu_standardtabelle(tabelle)
+    return wawi.tabelle if wawi is not None else tabelle
 
 
 def stammdatenbestand():

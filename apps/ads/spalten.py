@@ -13,6 +13,8 @@ ADS_FELDER = (
     "klicks",
     "impressionen",
     "conversion_wert",
+    "plattform_umsatz",
+    "plattform_roas",
     "kosten",
 )
 PFLICHTFELDER = ("datum", "plattform", "kampagne", "kosten")
@@ -70,6 +72,8 @@ ADS_SYNONYME = {
         "conversionsvalue",
         "umsatzausconversions",
     ),
+    "plattform_umsatz": ("plattformumsatz", "umsatzlautplattform", "adgmv"),
+    "plattform_roas": ("plattformroas", "roaslautplattform"),
     "kosten": (
         "kosten",
         "cost",

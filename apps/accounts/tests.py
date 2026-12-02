@@ -3,7 +3,7 @@ import re
 from django.test import TestCase, override_settings
 from django.urls import URLPattern, URLResolver, get_resolver
 
-OFFEN = {"/login/", "/datenschutz/"}
+OFFEN = {"/login/", "/datenschutz/", "/passwort-vergessen/"}
 
 
 def alle_pfade(patterns=None, prefix=""):

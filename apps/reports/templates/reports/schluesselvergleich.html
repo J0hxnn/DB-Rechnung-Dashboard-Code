@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% load zahlen %}
+{% block titel %}Schlüsselvergleich · Controlling{% endblock %}
+{% block inhalt %}
+<section class="band"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Auswertung · Produkte</span>
+    <h1>Wie stark prägt der Verteilschlüssel das Ergebnis?</h1>
+    <p class="lead">DB2 je Produkt unter zwei Schlüsseln nebeneinander. Der gewählte Schlüssel gilt für alle Kostentöpfe; Ads, die direkt einem Produkt gehören, ändern sich nicht.</p>
+    <form class="periode" method="get">
+      <label for="periode">Periode</label>
+      <select name="periode" id="periode">
+        {% for p in perioden %}<option value="{{ p }}"{% if p == periode %} selected{% endif %}>{{ p }}</option>{% endfor %}
+      </select>
+      <label for="kanal">Kanal</label>
+      <select name="kanal" id="kanal">
+        <option value="">Alle Kanäle</option>
+        {% for k in kanaele %}<option value="{{ k.pk }}"{% if k == kanal %} selected{% endif %}>{{ k.name }}</option>{% endfor %}
+      </select>
+      <label for="a">Schlüssel A</label>
+      <select name="a" id="a">{% for s in schluessel %}<option value="{{ s }}"{% if s == a.value %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+      <label for="b">Schlüssel B</label>
+      <select name="b" id="b">{% for s in schluessel %}<option value="{{ s }}"{% if s == b.value %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+      <button class="knopf" type="submit">Vergleichen</button>
+      {% if periode %}<a href="{% url 'produkte' %}?periode={{ periode }}">Zur Produktansicht</a>{% endif %}
+    </form>
+  </div>
+  {% if not periode %}<p class="leer">Noch keine Periode mit Daten.</p>{% endif %}
+  {% if blockiert %}<p class="blockiert">{{ blockiert }}</p>{% endif %}
+  {% if vergleich %}
+  {% if vergleich.warnungen %}
+  <div class="blockiert" role="alert" data-hinweise="warnungen"><ul>{% for w in vergleich.warnungen %}<li>{{ w }}</li>{% endfor %}</ul></div>
+  {% endif %}
+  {% if not vergleich.ergebnis_a.ads_verfuegbar %}<p class="blockiert" role="note">Es sind keine Werbekosten eingelesen; beide Schlüssel führen deshalb zum selben DB2.</p>{% endif %}
+  <div class="panel"><div class="huelle">
+  <table>
+    <caption><h2>DB2 je Produkt, {{ periode }}{% if kanal %} · {{ kanal.name }}{% endif %}</h2></caption>
+    <thead><tr>
+      <th scope="col">Produkt</th><th scope="col">DB1</th>
+      <th scope="col">Ads geschlüsselt ({{ a.value }})</th><th scope="col">DB2 ({{ a.value }})</th>
+      <th scope="col">Ads geschlüsselt ({{ b.value }})</th><th scope="col">DB2 ({{ b.value }})</th>
+      <th scope="col">Unterschied B − A</th>
+    </tr></thead>
+    <tbody>
+    {% for z in vergleich.zeilen %}
+      <tr{% if z.kippt %} class="negativ"{% endif %}>
+        <td>{{ z.name }}{% if z.kippt %} <span class="chip">Vorzeichen wechselt</span>{% endif %}</td>
+        <td>{{ z.db1|euro }}</td><td>{{ z.ads_a|euro }}</td><td>{{ z.db2_a|euro }}</td>
+        <td>{{ z.ads_b|euro }}</td><td>{{ z.db2_b|euro }}</td><td>{{ z.differenz|euro }}</td>
+      </tr>
+    {% empty %}<tr><td colspan="7" class="leer">Keine Produktdaten in dieser Auswahl.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div></div>
+  {% endif %}
+</div></section>
+{% endblock %}

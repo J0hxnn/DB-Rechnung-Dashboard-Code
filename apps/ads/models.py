@@ -285,3 +285,30 @@ class FirmenebenenBuchung(models.Model):
 
     def __str__(self) -> str:
         return f"{self.periode} {self.plattform}/{self.kampagne} → Firmenebene"
+
+
+class ItemSkus(models.Model):
+    """SKU-Liste einer Marktplatz-Artikelnummer (T-125, Otto-Import; Leser: itemzuordnung.sku_liste).
+
+    Otto liefert je Artikelnummer mehrere Varianten-SKUs in einer Zelle. Die Liste kommt aus dem
+    letzten Import, der sie nannte; die Ads einer Artikelnummer werden darauf verteilt (T-127).
+    Bewusst schlank: keine eigene Oberfläche, nicht an einen Import gebunden (bleibt bei Rücknahme).
+    """
+
+    plattform = models.CharField(max_length=50)
+    marktplatz_id = models.CharField(max_length=64)
+    skus = models.JSONField(default=list, help_text="Liste der Varianten-SKUs")
+    aktualisiert = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("plattform", "marktplatz_id")
+        verbose_name = "SKU-Liste"
+        verbose_name_plural = "SKU-Listen"
+        constraints = (
+            models.UniqueConstraint(
+                fields=["plattform", "marktplatz_id"], name="itemskus_eindeutig"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.plattform} {self.marktplatz_id}: {', '.join(self.skus)}"

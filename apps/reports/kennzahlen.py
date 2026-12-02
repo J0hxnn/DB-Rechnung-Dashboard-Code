@@ -19,13 +19,14 @@ from .models import PlanWert
 
 GELD = "geld"
 PROZENT = "prozent"
+ANZAHL = "anzahl"
 
 
 @dataclass(frozen=True)
 class Kennzahl:
     schluessel: str
     name: str
-    art: str  # GELD oder PROZENT
+    art: str  # GELD, PROZENT oder ANZAHL
     berechne: Callable[[Summen], Ergebnis]
     hervorgehoben: bool = False  # genau eine pro Fläche
 
@@ -42,17 +43,41 @@ def _break_even(s: Summen) -> Ergebnis:
     return formeln.breakeven_umsatz(s.fixkosten, _quote(s))
 
 
+# Endgültige Liste nach der Excel (docs/rechenlogik.md, Abschnitt 7 „Überblick“, höchstens 8): die
+# Auswertung der Excel zeigt je Monat DB, Anzahl Belege, DB je Beleg, Anzahl Artikelzeilen (ohne
+# Artikel 1000) und DB je Artikelzeile; dazu Nettoumsatz, DB-Quote und Betriebsergebnis. Zum Ändern
+# genügt es, diese Liste (oder ZUSATZ_KENNZAHLEN) anzufassen.
 KENNZAHLEN: tuple[Kennzahl, ...] = (
     Kennzahl("umsatz", "Nettoumsatz", GELD, lambda s: s.erloese),
-    Kennzahl("db", "Deckungsbeitrag", GELD, _db),
+    Kennzahl("db", "Deckungsbeitrag", GELD, _db, hervorgehoben=True),
     Kennzahl("db_quote", "DB-Quote", PROZENT, _quote),
+    Kennzahl("belege", "Belege", ANZAHL, lambda s: Decimal(s.belege)),
+    Kennzahl(
+        "db_je_beleg",
+        "DB je Beleg",
+        GELD,
+        lambda s: formeln.durchschnitt(_db(s), Decimal(s.belege)),
+    ),
+    Kennzahl(
+        "artikelzeilen", "Artikelzeilen", ANZAHL, lambda s: Decimal(s.artikelzeilen)
+    ),
+    Kennzahl(
+        "db_je_artikelzeile",
+        "DB je Artikelzeile",
+        GELD,
+        lambda s: formeln.durchschnitt(_db(s), Decimal(s.artikelzeilen)),
+    ),
     Kennzahl(
         "betriebsergebnis",
         "Betriebsergebnis",
         GELD,
         lambda s: formeln.betriebsergebnis(_db(s), s.fixkosten),
-        hervorgehoben=True,
     ),
+)
+
+# Nicht in der Excel, aber berechenbar: bei Bedarf in KENNZAHLEN aufnehmen (Plan-Upload kennt nur
+# Kennzahlen aus KENNZAHLEN). Retourenquote fehlt, bis die Retourendaten als Quelle feststehen [E].
+ZUSATZ_KENNZAHLEN: tuple[Kennzahl, ...] = (
     Kennzahl("break_even", "Break-even-Umsatz", GELD, _break_even),
     Kennzahl(
         "sicherheitsspanne",
