@@ -36,6 +36,14 @@ if str(REPO) not in sys.path:
     )  # damit "calc" beim Start per Skriptpfad gefunden wird
 DATA_DIR = REPO / "data"
 STANDARD_AUSGABE = DATA_DIR / "referenz"
+# Die Excel rechnet für diese Kanäle bis einschließlich 30.04.2026 keinen Rückversand
+# (docs/rechenlogik.md, Abschnitt 9, Punkt 10). Diese Monate bekommen die Parameterzeilen
+# „ohne_rueckversand;<Kanal>;1“ von selbst; ohne sie gäbe es im Abgleich viele Abweichungen.
+OHNE_RUECKVERSAND_KANAELE = ("Shopify", "AVO")
+OHNE_RUECKVERSAND_BIS = (
+    2026,
+    4,
+)  # letzter Monat (Jahr, Monat), Gültigkeit bis 2026-04-30
 
 BASIS_SPALTEN = (
     "Belegnummer",
@@ -220,6 +228,18 @@ def summen(
     return [(e, k, f, runde(w), w) for (e, k, f), w in sorted(s.items())]
 
 
+def ohne_rueckversand_fuer(
+    jahr: int, monat: int, zusaetzlich: list[str] | None = None
+) -> list[str]:
+    """Kanäle ohne Rückversand für diesen Monat: die festen bis April 2026 plus die angegebenen."""
+    kanaele = (
+        list(OHNE_RUECKVERSAND_KANAELE)
+        if (jahr, monat) <= OHNE_RUECKVERSAND_BIS
+        else []
+    )
+    return kanaele + [k for k in (zusaetzlich or []) if k not in kanaele]
+
+
 def schreibe_monat(
     ordner: Path,
     zeilen: list[dict[str, str]],
@@ -294,7 +314,9 @@ def extrahiere_datei(
         if not zeilen:
             raise ExtraktionsFehler(f"Keine Zeilen für {jahr}-{monat:02d}")
         pfad = ziel / f"{jahr}-{monat:02d}"
-        schreibe_monat(pfad, zeilen, params, ohne_rueckversand)
+        schreibe_monat(
+            pfad, zeilen, params, ohne_rueckversand_fuer(jahr, monat, ohne_rueckversand)
+        )
         ordner.append(pfad)
     return ordner
 
@@ -313,7 +335,7 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         default=[],
         metavar="KANAL",
-        help="Kanal, für den die Excel in diesem Monat keinen Rückversand rechnet (mehrfach)",
+        help="zusätzlicher Kanal ohne Rückversand (mehrfach); Shopify und AVO sind bis April 2026 schon voreingestellt",
     )
     args = parser.parse_args(argv)
     if not args.xlsx.is_file():
