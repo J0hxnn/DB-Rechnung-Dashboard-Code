@@ -31,8 +31,8 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy .
-      - run: uv run pytest
       - run: uv run python manage.py makemigrations --check --dry-run
+      - run: uv run pytest
       - name: check --deploy mit Produktions-Settings
         env:
           DJANGO_SETTINGS_MODULE: config.settings_prod
@@ -51,3 +51,16 @@ jobs:
         run: |
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.0/gitleaks_8.30.0_linux_x64.tar.gz | tar -xz gitleaks
           ./gitleaks git --redact -v .
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dev-Compose starten (db + web, wartet auf Healthchecks)
+        run: docker compose -f compose.dev.yml up -d --wait --wait-timeout 300
+      - name: seed_demo im Container
+        run: docker compose -f compose.dev.yml exec -T web uv run python manage.py seed_demo
+      - name: Healthcheck per curl auf die Login-Seite
+        run: curl --fail --silent --show-error --retry 10 --retry-delay 3 --retry-connrefused -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/admin/login/
+      - name: Logs bei Fehler
+        if: failure()
+        run: docker compose -f compose.dev.yml logs --no-color
