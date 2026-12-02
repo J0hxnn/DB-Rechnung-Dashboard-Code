@@ -53,6 +53,8 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.imports",
     "apps.reports",
+    "apps.ads",
+    "apps.pflege",
 ]
 
 MIDDLEWARE = [
@@ -211,6 +213,47 @@ IMPORT_MAX_UNPACKED_BYTES = int(
     os.environ.get("IMPORT_MAX_UNPACKED_BYTES", str(200 * 1024 * 1024))
 )
 IMPORT_MAX_ZIP_MEMBERS = 2000
+
+# --- Sicherheits-Protokoll (T-042) ---
+MIDDLEWARE += ["apps.accounts.security_log.SecurityLogMiddleware"]
+CSRF_FAILURE_VIEW = "apps.accounts.security_log.csrf_failure"
+
+_SECURITY_LOG_FILE = os.environ.get(
+    "SECURITY_LOG_FILE", ""
+)  # z. B. /var/log/controlling/security.log
+_SECURITY_HANDLERS = ["security_console"] + (
+    ["security_file"] if _SECURITY_LOG_FILE else []
+)
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"security": {"format": "%(asctime)s %(message)s"}},
+    "handlers": {
+        "security_console": {"class": "logging.StreamHandler", "formatter": "security"},
+        # Aufbewahrung 90 Tage, danach löscht die Rotation die älteste Datei (T-042).
+        **(
+            {
+                "security_file": {
+                    "class": "logging.handlers.TimedRotatingFileHandler",
+                    "filename": _SECURITY_LOG_FILE,
+                    "when": "midnight",
+                    "backupCount": 90,
+                    "formatter": "security",
+                    "encoding": "utf-8",
+                }
+            }
+            if _SECURITY_LOG_FILE
+            else {}
+        ),
+    },
+    "loggers": {
+        "security": {
+            "handlers": _SECURITY_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        }
+    },
+}
 
 # Datenschutzseite (T-093). Werte per Umgebungsvariable; die Standardwerte sind Platzhalter.
 IMPRESSUM_URL = os.environ.get(

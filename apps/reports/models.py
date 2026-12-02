@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 from apps.imports.models import Periode
@@ -16,6 +17,14 @@ class PlanWert(models.Model):
     )
     kennzahl = models.CharField(max_length=40)
     betrag = models.DecimalField(max_digits=16, decimal_places=4)
+    geaendert_am = models.DateTimeField(auto_now=True)
+    geaendert_von = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
 
     class Meta:
         ordering = ("periode", "kennzahl")

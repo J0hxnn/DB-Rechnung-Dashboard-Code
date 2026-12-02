@@ -31,6 +31,11 @@ REPO = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO / "data"
 
 MAX_TEXT = 300  # längere Formeln und Werte werden in der Tabelle gekürzt
+EINZELN_MAX = (
+    300  # bis zu so vielen Formeln je Blatt: eine Zeile je Zelle, sonst Formelmuster
+)
+MUSTER_JE_SPALTE = 15  # Muster je Spalte, der Rest wird nur gezählt
+BEISPIELE_JE_SPALTE = 5
 
 # Rundungs- und Abschneidefunktionen, englisch (so speichert Excel sie) und deutsch.
 RUNDUNG = (
@@ -43,6 +48,12 @@ RUNDUNG_RE = re.compile(rf"(?<![A-Za-z0-9_.])({RUNDUNG})\s*\(", re.IGNORECASE)
 BLATTBEZUG_RE = re.compile(
     r"(?:\[[^\]]+\])?(?:'((?:[^']|'')+)'|([A-Za-z0-9_.ÄÖÜäöüß]+))!"
 )
+
+# Zellbezug mit Spalte und Zeile (A1, $A$1, A$1); nicht innerhalb von Namen wie LOG10( oder Q1x.
+ZELLBEZUG_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])(\$?)([A-Z]{1,3})(\$?)(\d{1,7})(?![\d(A-Za-z_])"
+)
+SPALTE_RE = re.compile(r"^[A-Z]+")
 
 FEHLERWERTE = {"#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!"}
 ZAHL = (int, float)
@@ -70,6 +81,29 @@ def _formel_text(wert: object) -> str | None:
 
 def _wert_text(wert: object) -> str:
     return "" if wert is None else repr(wert) if isinstance(wert, float) else str(wert)
+
+
+def _muster(formel: str, zeile: int) -> str:
+    """Formel mit relativen Zeilenbezügen als Versatz zur eigenen Zeile.
+
+    Gleiche Formeln, die nach unten gezogen wurden, ergeben dasselbe Muster
+    (z. B. `=A[0]*B[+1]`). Absolute Zeilen ($1) bleiben stehen. Heuristik auf
+    Textebene: Zellbezüge in Textkonstanten werden mit erfasst.
+    """
+
+    def ersetze(m: re.Match[str]) -> str:
+        spalte_abs, spalte, zeile_abs, nummer = m.groups()
+        if zeile_abs:
+            return f"{spalte_abs}{spalte}${nummer}"
+        delta = int(nummer) - zeile
+        return f"{spalte_abs}{spalte}[{'+' if delta > 0 else ''}{delta}]"
+
+    return ZELLBEZUG_RE.sub(ersetze, formel)
+
+
+def _spalte(koordinate: str) -> str:
+    m = SPALTE_RE.match(koordinate)
+    return m.group(0) if m else koordinate
 
 
 def _blatt_ziele(formel: str, eigenes_blatt: str) -> list[str]:
@@ -138,6 +172,37 @@ def _harte_werte(blatt: Any, formeln: dict[str, str]) -> list[tuple[str, Any, st
         ((k, w, a) for k, (w, a) in gefunden.items()),
         key=lambda t: (blatt[t[0]].row, blatt[t[0]].column),
     )
+
+
+def _gemischte_spalten(
+    blatt: Any, formeln: dict[str, str]
+) -> list[tuple[str, int, int, str]]:
+    """Spalten, in denen Formeln die Minderheit sind und der Rest Zahlenwerte.
+
+    Typisch für „eingefrorene“ Spalten: Der Rest wurde als Wert eingefügt, nur
+    wenige Zeilen (oft die letzten) tragen noch die Formel. Liefert
+    (Spalte, Formeln, Zahlenkonstanten, Zeilen der Formeln).
+    """
+    formel_zeilen: dict[str, list[int]] = defaultdict(list)
+    konstanten: Counter[str] = Counter()
+    for zeile in blatt.iter_rows():
+        for z in zeile:
+            if z.value is None:
+                continue
+            spalte = _spalte(z.coordinate)
+            if z.coordinate in formeln:
+                formel_zeilen[spalte].append(z.row)
+            elif isinstance(z.value, ZAHL) and not isinstance(z.value, bool):
+                konstanten[spalte] += 1
+    ergebnis = []
+    for spalte, zeilen in formel_zeilen.items():
+        zahlen = konstanten[spalte]
+        if zahlen and len(zeilen) < zahlen:
+            bereich = (
+                f"{min(zeilen)}–{max(zeilen)}" if len(zeilen) > 1 else str(zeilen[0])
+            )
+            ergebnis.append((spalte, len(zeilen), zahlen, bereich))
+    return sorted(ergebnis, key=lambda t: (len(t[0]), t[0]))
 
 
 def inventar(pfad: Path) -> str:
@@ -231,11 +296,35 @@ def inventar(pfad: Path) -> str:
             f"Sichtbarkeit `{blatt.sheet_state}`."
         )
 
+        kompakt = len(formeln) > EINZELN_MAX
+        muster: dict[tuple[str, str], dict[str, Any]] = {}
+        if kompakt:
+            for koordinate, formel in formeln.items():
+                zelle = blatt[koordinate]
+                eintrag = muster.setdefault(
+                    (_spalte(koordinate), _muster(formel, zelle.row)),
+                    {
+                        "anzahl": 0,
+                        "erste": zelle.row,
+                        "letzte": zelle.row,
+                        "beispiel": (koordinate, formel),
+                        "formate": Counter(),
+                    },
+                )
+                eintrag["anzahl"] += 1
+                eintrag["erste"] = min(eintrag["erste"], zelle.row)
+                eintrag["letzte"] = max(eintrag["letzte"], zelle.row)
+                eintrag["formate"][zelle.number_format] += 1
+
         # Formeln mit Wert und Zahlenformat
         a.append("")
-        a.append("### Zellen mit Formel")
+        a.append(
+            "### Zellen mit Formel" if not kompakt else "### Formelmuster je Spalte"
+        )
         a.append("")
-        if formeln:
+        if not formeln:
+            a.append("Keine Formeln.")
+        elif not kompakt:
             reihe = []
             for koordinate, formel in formeln.items():
                 gespeichert = werte_blatt[koordinate].value
@@ -253,32 +342,114 @@ def inventar(pfad: Path) -> str:
                 ["Zelle", "Formel", "Gespeicherter Wert", "Zahlenformat"], reihe
             )
         else:
-            a.append("Keine Formeln.")
+            a.append(
+                f"{len(formeln)} Formeln, zusammengefasst zu {len(muster)} Mustern. Ein Muster ist "
+                "dieselbe Formel mit gleichem Zeilenversatz in einer Spalte (nach unten gezogen). "
+                "Gezeigt wird die erste Zelle des Musters als Beispiel."
+            )
+            a.append("")
+            je_spalte: dict[str, list[tuple[str, dict[str, Any]]]] = defaultdict(list)
+            for (spalte, m), eintrag in muster.items():
+                je_spalte[spalte].append((m, eintrag))
+            reihe = []
+            for spalte in sorted(je_spalte, key=lambda c: (len(c), c)):
+                muster_liste = sorted(je_spalte[spalte], key=lambda t: -t[1]["anzahl"])
+                for _, e in muster_liste[:MUSTER_JE_SPALTE]:
+                    koordinate, formel = e["beispiel"]
+                    gespeichert = werte_blatt[koordinate].value
+                    reihe.append(
+                        [
+                            spalte,
+                            str(e["anzahl"]),
+                            f"{e['erste']}–{e['letzte']}",
+                            f"{koordinate}: `{_zelle(formel)}`",
+                            _zelle(_wert_text(gespeichert))
+                            if gespeichert is not None
+                            else "*(kein Wert)*",
+                            f"`{_zelle(e['formate'].most_common(1)[0][0])}`",
+                        ]
+                    )
+                rest = muster_liste[MUSTER_JE_SPALTE:]
+                if rest:
+                    reihe.append(
+                        [
+                            spalte,
+                            str(sum(e["anzahl"] for _, e in rest)),
+                            "",
+                            f"*{len(rest)} weitere Muster*",
+                            "",
+                            "",
+                        ]
+                    )
+            a += _tabelle(
+                [
+                    "Spalte",
+                    "Anzahl",
+                    "Zeilen",
+                    "Beispiel",
+                    "Beispielwert",
+                    "Zahlenformat",
+                ],
+                reihe,
+            )
 
         # Harte Werte in Formelbereichen
         a.append("")
         a.append("### Harte Werte in Formelbereichen")
         a.append("")
         harte = _harte_werte(blatt, formeln)
-        if harte:
+        if not harte:
+            a.append("Keine gefunden.")
+        else:
             a.append(
-                "Zahlenkonstanten in Spalten oder Zeilen, die überwiegend Formeln enthalten (Heuristik):"
+                "Zahlenkonstanten in Spalten oder Zeilen, die überwiegend Formeln enthalten (Heuristik)."
+                + (f" {len(harte)} gefunden." if kompakt else "")
+            )
+            a.append("")
+            if not kompakt:
+                a += _tabelle(
+                    ["Zelle", "Wert", "Zahlenformat", "Auffällig in"],
+                    [
+                        [
+                            k,
+                            _zelle(_wert_text(w)),
+                            f"`{_zelle(blatt[k].number_format)}`",
+                            art,
+                        ]
+                        for k, w, art in harte
+                    ],
+                )
+            else:
+                je_spalte_h: dict[str, list[tuple[str, Any, str]]] = defaultdict(list)
+                for k, w, art in harte:
+                    je_spalte_h[_spalte(k)].append((k, w, art))
+                reihe = []
+                for spalte in sorted(je_spalte_h, key=lambda c: (len(c), c)):
+                    eintraege = je_spalte_h[spalte]
+                    bsp = ", ".join(
+                        f"{k}={_zelle(_wert_text(w))}"
+                        for k, w, _ in eintraege[:BEISPIELE_JE_SPALTE]
+                    )
+                    reihe.append([spalte, str(len(eintraege)), eintraege[0][2], bsp])
+                a += _tabelle(["Spalte", "Anzahl", "Auffällig in", "Beispiele"], reihe)
+
+        # Spalten mit gemischtem Inhalt
+        a.append("")
+        a.append("### Spalten mit gemischtem Inhalt")
+        a.append("")
+        gemischt = _gemischte_spalten(blatt, formeln)
+        if gemischt:
+            a.append(
+                "Spalten, in denen weniger Zellen Formeln als Zahlenwerte enthalten: "
+                "vermutlich eingefrorene Werte, die Formel steht nur in wenigen Zeilen."
             )
             a.append("")
             a += _tabelle(
-                ["Zelle", "Wert", "Zahlenformat", "Auffällig in"],
-                [
-                    [
-                        k,
-                        _zelle(_wert_text(w)),
-                        f"`{_zelle(blatt[k].number_format)}`",
-                        art,
-                    ]
-                    for k, w, art in harte
-                ],
+                ["Spalte", "Formeln", "Zahlenwerte", "Zeilen mit Formel"],
+                [[sp, str(f), str(k), z] for sp, f, k, z in gemischt],
             )
         else:
-            a.append("Keine gefunden.")
+            a.append("Keine.")
 
         # Rundungsaufrufe
         a.append("")
@@ -289,7 +460,9 @@ def inventar(pfad: Path) -> str:
             for k, f in formeln.items()
             if RUNDUNG_RE.search(f)
         ]
-        if runden:
+        if not runden:
+            a.append("Keine.")
+        elif not kompakt:
             a += _tabelle(
                 ["Zelle", "Funktion(en)", "Formel"],
                 [
@@ -298,7 +471,29 @@ def inventar(pfad: Path) -> str:
                 ],
             )
         else:
-            a.append("Keine.")
+            gruppen: dict[tuple[str, str], list[Any]] = {}
+            for k, f, fn in runden:
+                zeile_nr = blatt[k].row
+                g = gruppen.setdefault(
+                    (_spalte(k), _muster(f, zeile_nr)), [0, k, f, set()]
+                )
+                g[0] += 1
+                g[3].update(fn)
+            a += _tabelle(
+                ["Spalte", "Anzahl", "Funktion(en)", "Beispiel"],
+                [
+                    [
+                        sp,
+                        str(g[0]),
+                        ", ".join(sorted(g[3])),
+                        f"{g[1]}: `{_zelle(g[2])}`",
+                    ]
+                    for (sp, _), g in sorted(
+                        gruppen.items(),
+                        key=lambda t: ((len(t[0][0]), t[0][0]), -t[1][0]),
+                    )
+                ],
+            )
 
         # Bezüge auf andere Blätter
         a.append("")
@@ -332,14 +527,34 @@ def inventar(pfad: Path) -> str:
         ]
         ohne_wert = [k for k in formeln if werte_blatt[k].value is None]
         if fehler:
-            a.append("Fehlerwerte:")
+            a.append(f"Fehlerwerte: {len(fehler)}")
             a.append("")
-            a += _tabelle(["Zelle", "Fehler"], [[k, str(w)] for k, w in fehler])
+            if not kompakt:
+                a += _tabelle(["Zelle", "Fehler"], [[k, str(w)] for k, w in fehler])
+            else:
+                je_spalte_f: dict[tuple[str, str], list[str]] = defaultdict(list)
+                for k, w in fehler:
+                    je_spalte_f[(_spalte(k), str(w))].append(k)
+                a += _tabelle(
+                    ["Spalte", "Fehler", "Anzahl", "Beispiele"],
+                    [
+                        [
+                            sp,
+                            fw,
+                            str(len(zellen)),
+                            ", ".join(zellen[:BEISPIELE_JE_SPALTE]),
+                        ]
+                        for (sp, fw), zellen in sorted(
+                            je_spalte_f.items(),
+                            key=lambda t: ((len(t[0][0]), t[0][0]), t[0][1]),
+                        )
+                    ],
+                )
             a.append("")
         if ohne_wert:
             a.append(
-                f"{len(ohne_wert)} Formeln ohne gespeicherten Wert (Datei nie in Excel berechnet "
-                f"und gespeichert?): {', '.join(ohne_wert[:30])}{' …' if len(ohne_wert) > 30 else ''}"
+                f'{len(ohne_wert)} Formeln ohne gespeicherten Wert (leeres Ergebnis wie "", '
+                f"oder die Datei wurde nie in Excel berechnet und gespeichert): {', '.join(ohne_wert[:30])}{' …' if len(ohne_wert) > 30 else ''}"
             )
         if not fehler and not ohne_wert:
             a.append("Keine.")

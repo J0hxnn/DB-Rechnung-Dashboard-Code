@@ -1,18 +1,38 @@
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.http import HttpResponse
+from django.db.models import Q
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
 from . import services
 from .forms import ImportForm
-from .models import Import
+from .models import TOKEN_MUSTER, Import
 from .pruefung import fehlerliste_xlsx
 
 SEITENGROESSE = 500
+# Spalten der Vorschau je Importart: (Titel, Schlüssel in rohwerte.werte, Zahlenspalte)
+ANZEIGE = {
+    "daten": (
+        ("Beleg", "bestellnummer", False),
+        ("Datum", "belegzeit", False),
+        ("Artikel", "artikel", False),
+        ("Betrag", "betrag", True),
+    ),
+    "ads": (
+        ("Datum", "datum", False),
+        ("Plattform", "plattform", False),
+        ("Kampagne", "kampagne", False),
+        ("Item", "item_id", False),
+        ("Kosten netto", "kosten", True),
+    ),
+}
 STATUS_FILTER = ("ok", "warnung", "fehler")
 
 
@@ -37,8 +57,9 @@ def hochladen(request):
 
 
 def _betrag(zeile):
+    werte = zeile.rohwerte.get("werte", {})
     try:
-        return Decimal(zeile.rohwerte.get("werte", {}).get("betrag", ""))
+        return Decimal(werte.get("betrag") or werte.get("kosten") or "")
     except InvalidOperation:
         return Decimal(0)
 
@@ -67,11 +88,14 @@ def vorschau(request, pk):
         "imports/vorschau.html",
         {
             "imp": imp,
+            "art": services.art_des_imports(imp),
+            "spalten": ANZEIGE.get(services.art_des_imports(imp), ANZEIGE["daten"]),
             "seite": seite,
             "status": status,
             "sortierung": sortierung,
             "absteigend": absteigend,
             "konflikte": konflikte,
+            "offene_zuordnungen": services.offene_zuordnungen(imp),
             "kann_uebernehmen": imp.status == Import.Status.VORSCHAU
             and not imp.zeilen_fehler
             and not konflikte.get("doppelte_datei"),
@@ -143,3 +167,39 @@ def verwerfen(request, pk):
         return redirect("imports:vorschau", pk=pk)
     messages.success(request, "Vorschau verworfen.")
     return redirect("imports:protokoll")
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET"])
+def originaldatei(request, token):
+    """Originaldatei eines Imports (T-027): nur nach Login, nur über die Zufallskennung.
+
+    Geöffnet wird nie ein gespeicherter Pfad, sondern Upload-Verzeichnis + geprüfte Kennung;
+    ohne passenden Import-Eintrag gibt es keine Datei (404).
+    """
+    if not TOKEN_MUSTER.fullmatch(token):
+        raise Http404
+    imp = get_object_or_404(
+        Import.objects.filter(
+            Q(datei_pfad__endswith=f"/{token}.xlsx")
+            | Q(datei_pfad__endswith=f"/{token}.csv")
+        )
+    )
+    endung = Path(imp.datei_pfad).suffix
+    pfad = Path(settings.IMPORT_UPLOAD_DIR) / f"{token}{endung}"
+    if not pfad.is_file():
+        raise Http404
+    typ = (
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        if endung == ".xlsx"
+        else "text/csv"
+    )
+    antwort = FileResponse(
+        open(pfad, "rb"),  # noqa: SIM115 - FileResponse schließt die Datei
+        as_attachment=True,
+        filename=imp.datei_name or f"import-{imp.pk}{endung}",
+        content_type=typ,
+    )
+    antwort["X-Content-Type-Options"] = "nosniff"
+    return antwort

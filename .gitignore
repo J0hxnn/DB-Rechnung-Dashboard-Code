@@ -10,3 +10,11 @@ staticfiles/
 .deploy/
 .deploy-probe/
 rollback-probe.log
+
+# Datendateien nie einchecken (echte Daten gehören nicht ins Repo). Ausnahme: Testfixtures.
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+Input/
+!tests/fixtures/**

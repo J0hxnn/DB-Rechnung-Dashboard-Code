@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% load zahlen %}
+{% block titel %}Produkte DB1/DB2 · Controlling{% endblock %}
+{% block inhalt %}
+<section class="band"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Auswertung · Produkte</span>
+    <h1>Verdient das Produkt nach Werbung?</h1>
+    <form class="periode" method="get">
+      <label for="periode">Periode</label>
+      <select name="periode" id="periode">
+        {% for p in perioden %}<option value="{{ p }}"{% if p == periode %} selected{% endif %}>{{ p }}</option>{% endfor %}
+      </select>
+      <label for="kanal">Kanal</label>
+      <select name="kanal" id="kanal">
+        <option value="">Alle Kanäle</option>
+        {% for k in kanaele %}<option value="{{ k.pk }}"{% if k == kanal %} selected{% endif %}>{{ k.name }}</option>{% endfor %}
+      </select>
+      <input type="hidden" name="sort" value="{{ sortierung }}">
+      <input type="hidden" name="richtung" value="{% if absteigend %}ab{% else %}auf{% endif %}">
+      <button class="knopf" type="submit">Anzeigen</button>
+      {% if periode %}<a class="knopf" href="{% url 'produkte_xlsx' %}?periode={{ periode }}{% if kanal %}&amp;kanal={{ kanal.pk }}{% endif %}&amp;sort={{ sortierung }}&amp;richtung={% if absteigend %}ab{% else %}auf{% endif %}">Excel herunterladen</a>{% endif %}
+    </form>
+  </div>
+  {% if not periode %}<p class="leer">Noch keine Periode mit Daten.</p>{% endif %}
+  {% if blockiert %}<p class="blockiert">{{ blockiert }}</p>{% endif %}
+  {% if ergebnis and not ergebnis.ads_verfuegbar %}
+  <p class="blockiert" role="note">Die Werbekosten sind noch nicht eingelesen. DB2 entspricht deshalb vorerst dem DB1.</p>
+  {% endif %}
+  {% if zeilen is not None and periode and not blockiert %}
+  <div class="panel"><div class="huelle">
+  <table>
+    <caption><h2>DB1 und DB2 je Produkt, {{ periode }}{% if kanal %} · {{ kanal.name }}{% endif %}</h2></caption>
+    <thead><tr>
+      {% for schluessel, titel in spalten %}
+      <th scope="col"{% if schluessel == sortierung %} aria-sort="{% if absteigend %}descending{% else %}ascending{% endif %}"{% endif %}>
+        {% if schluessel == "ads_direkt" or schluessel == "ads_geschluesselt" %}{{ titel }}
+        {% else %}<a href="?periode={{ periode }}{% if kanal %}&amp;kanal={{ kanal.pk }}{% endif %}&amp;sort={{ schluessel }}&amp;richtung={% if schluessel == sortierung and absteigend %}auf{% else %}ab{% endif %}">{{ titel }}</a>{% endif %}
+      </th>
+      {% endfor %}
+      <th scope="col">Verteilschlüssel</th>
+    </tr></thead>
+    <tbody>
+    {% for z in zeilen %}
+      <tr{% if z.negativ %} class="negativ"{% endif %}>
+        <td>{{ z.name }}{% if z.negativ %} <span class="chip">DB2 negativ</span>{% endif %}</td>
+        <td>{{ z.nettoumsatz|euro }}</td><td>{{ z.db1|euro }}</td><td>{{ z.db1_marge|prozent }}</td>
+        <td>{{ z.ads_direkt|euro }}</td><td>{{ z.ads_geschluesselt|euro }}</td>
+        <td>{{ z.db2|euro }}</td><td>{{ z.db2_marge|prozent }}</td>
+        {% if ergebnis.ads_verfuegbar %}
+        <td>{{ z.tacos|prozent }}</td><td>{{ z.poas|faktor }}</td><td>{{ z.break_even_roas|faktor }}</td>
+        <td>{% if z.conversion_wert is None %}–{% else %}{{ z.roas|faktor }}{% endif %}</td>
+        {% else %}<td>–</td><td>–</td><td>–</td><td>–</td>{% endif %}
+        <td>{{ z.schluessel_text }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="13" class="leer">Keine Produktdaten in dieser Auswahl.</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr>
+      <th scope="row">{{ summe.name }} (inkl. Firmenebene)</th>
+      <td>{{ summe.nettoumsatz|euro }}</td><td>{{ summe.db1|euro }}</td><td>{{ summe.db1_marge|prozent }}</td>
+      <td>{{ summe.ads_direkt|euro }}</td><td>{{ summe.ads_geschluesselt|euro }}</td>
+      <td>{{ summe.db2|euro }}</td><td>{{ summe.db2_marge|prozent }}</td>
+      {% if ergebnis.ads_verfuegbar %}<td>{{ summe.tacos|prozent }}</td><td>{{ summe.poas|faktor }}</td><td>{{ summe.break_even_roas|faktor }}</td><td>–</td>
+      {% else %}<td>–</td><td>–</td><td>–</td><td>–</td>{% endif %}<td></td>
+    </tr></tfoot>
+  </table>
+  </div></div>
+  {% endif %}
+</div></section>
+{% endblock %}

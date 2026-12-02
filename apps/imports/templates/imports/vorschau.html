@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static importanzeige %}
 {% block titel %}Vorschau Import {{ imp.pk }} · Controlling{% endblock %}
 {% block inhalt %}
 <link rel="stylesheet" href="{% static 'import.css' %}">
@@ -8,13 +8,19 @@
 <div class="kopf-block">
 <span class="marke">Import · Schritt 2 von 2 · {{ imp.get_status_display }}</span>
 <h1>Vorschau: {{ imp.datei_name }}</h1>
+{% if imp.abruf_token %}<p><a href="{% url 'imports:originaldatei' imp.abruf_token %}">Originaldatei herunterladen</a></p>{% endif %}
 </div>
 <div class="kennzahlen">
   <div class="panel kennzahl"><span class="marke">ok</span><b>{{ imp.zeilen_ok }}</b></div>
   <div class="panel kennzahl"><span class="marke">Warnungen</span><b>{{ imp.zeilen_warnung }}</b></div>
   <div class="panel kennzahl"><span class="marke">Fehler</span><b>{{ imp.zeilen_fehler }}</b></div>
+  {% if art == 'ads' %}
+  <div class="panel kennzahl"><span class="marke">Kosten netto</span><b>{{ imp.kontrollsummen.summe_kosten }}</b></div>
+  <div class="panel kennzahl"><span class="marke">Kosten laut Datei</span><b>{{ imp.kontrollsummen.summe_kosten_datei }}</b></div>
+  {% else %}
   <div class="panel kennzahl"><span class="marke">Umsatz netto</span><b>{{ imp.kontrollsummen.summe_umsatz_netto }}</b></div>
   <div class="panel kennzahl"><span class="marke">Kosten</span><b>{{ imp.kontrollsummen.summe_kosten }}</b></div>
+  {% endif %}
 </div>
 <div class="aktionen">
   <form method="post" action="{% url 'imports:uebernehmen' imp.pk %}">{% csrf_token %}
@@ -40,6 +46,7 @@
 </div>
 {% if konflikte.doppelte_datei %}<p class="hinweis">Hinweis: Diese Datei wurde bereits übernommen (Import {{ konflikte.doppelte_datei.pk }}). Sie wird nicht doppelt gezählt.</p>{% endif %}
 {% if imp.zeilen_fehler %}<p class="hinweis">Die Übernahme ist gesperrt, solange Fehler vorhanden sind.</p>{% endif %}
+{% include "ads/_jetzt_zuordnen.html" %}
 <nav class="filter" aria-label="Filter nach Status">
   <a href="?sort={{ sortierung }}{% if absteigend %}&richtung=ab{% endif %}" {% if not status %}aria-current="true"{% endif %}>Alle</a>
   <a href="?status=ok&sort={{ sortierung }}{% if absteigend %}&richtung=ab{% endif %}" {% if status == 'ok' %}aria-current="true"{% endif %}>ok</a>
@@ -51,8 +58,7 @@
   <thead><tr>
     <th class="links"><a href="?{% if status %}status={{ status }}&{% endif %}sort=zeile{% if sortierung == 'zeile' and not absteigend %}&richtung=ab{% endif %}">Zeile</a></th>
     <th class="links"><a href="?{% if status %}status={{ status }}&{% endif %}sort=status{% if sortierung == 'status' and not absteigend %}&richtung=ab{% endif %}">Status</a></th>
-    <th class="links">Beleg</th><th class="links">Datum</th><th class="links">Artikel</th>
-    <th><a href="?{% if status %}status={{ status }}&{% endif %}sort=betrag{% if sortierung == 'betrag' and not absteigend %}&richtung=ab{% endif %}">Betrag</a></th>
+    {% for sp in spalten %}{% if sp.2 %}<th><a href="?{% if status %}status={{ status }}&{% endif %}sort=betrag{% if sortierung == 'betrag' and not absteigend %}&richtung=ab{% endif %}">{{ sp.0 }}</a></th>{% else %}<th class="links">{{ sp.0 }}</th>{% endif %}{% endfor %}
     <th class="links">Meldungen</th>
   </tr></thead>
   <tbody>
@@ -60,14 +66,11 @@
   <tr>
     <td class="links">{{ z.zeile_nr }}</td>
     <td class="links"><span class="zustand {{ z.status }}">{{ z.get_status_display }}</span></td>
-    <td class="links">{{ z.rohwerte.werte.bestellnummer }}</td>
-    <td class="links">{{ z.rohwerte.werte.belegzeit }}</td>
-    <td class="links">{{ z.rohwerte.werte.artikel }}</td>
-    <td>{{ z.rohwerte.werte.betrag }}</td>
+    {% for sp in spalten %}<td{% if not sp.2 %} class="links"{% endif %}>{{ z.rohwerte.werte|schluessel:sp.1 }}</td>{% endfor %}
     <td class="links meldung">{% for m in z.meldungen %}<div>{{ m.text }}</div>{% endfor %}</td>
   </tr>
   {% empty %}
-  <tr><td colspan="7" class="leer links">Keine Zeilen für diesen Filter.</td></tr>
+  <tr><td colspan="{{ spalten|length|add:3 }}" class="leer links">Keine Zeilen für diesen Filter.</td></tr>
   {% endfor %}
   </tbody>
 </table>

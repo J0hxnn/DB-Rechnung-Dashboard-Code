@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titel %}Item-Zuordnung · Controlling{% endblock %}
+{% block inhalt %}
+<link rel="stylesheet" href="{% static 'import.css' %}">
+<section class="band"><div class="spalte">
+  {% include "imports/_nachrichten.html" %}
+  <div class="kopf-block">
+    <span class="marke">Ads · Stammdaten</span>
+    <h1>Item-/Produkt-ID → SKU</h1>
+    <p class="lead">Jede Item-ID einer Werbeplattform gehört zu genau einer SKU der Warenwirtschaft. Änderungen stehen im Änderungsprotokoll.</p>
+  </div>
+
+  {% if offen %}
+  <div class="panel zuordnen">
+    <h2>Fehlerliste: Item-IDs ohne SKU</h2>
+    <form method="post" action="{% url 'ads:items_speichern' %}">{% csrf_token %}
+      <div class="huelle"><table>
+        <thead><tr><th class="links">Plattform</th><th class="links">Item-ID</th><th>Kostensätze</th><th>Kosten netto</th><th class="links">SKU</th></tr></thead>
+        <tbody>
+        {% for o in offen %}
+        <tr>
+          <td class="links">{{ o.plattform }}<input type="hidden" name="plattform" value="{{ o.plattform }}"></td>
+          <td class="links">{{ o.item_id }}<input type="hidden" name="item_id" value="{{ o.item_id }}"></td>
+          <td>{{ o.saetze }}</td><td>{{ o.kosten }}</td>
+          <td class="links"><input type="text" name="sku" maxlength="64" aria-label="SKU für {{ o.plattform }} {{ o.item_id }}"></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      <p class="aktionen"><button class="knopf haupt" type="submit">Jetzt zuordnen</button></p>
+    </form>
+  </div>
+  {% else %}
+  <p class="leer">Alle Item-IDs der übernommenen Kostensätze sind zugeordnet.</p>
+  {% endif %}
+
+  <div class="panel">
+    <h2>Zuordnung anlegen oder ändern</h2>
+    <form method="post" action="{% url 'ads:items_speichern' %}" class="formular">{% csrf_token %}
+      <div><label for="plattform">Plattform</label><input type="text" id="plattform" name="plattform" maxlength="50" required></div>
+      <div><label for="item_id">Item-/Produkt-ID</label><input type="text" id="item_id" name="item_id" maxlength="64" required></div>
+      <div><label for="sku">SKU (Artikelnummer)</label><input type="text" id="sku" name="sku" maxlength="64" required></div>
+      <div><button class="knopf haupt" type="submit">Speichern</button></div>
+    </form>
+  </div>
+
+  <div class="panel"><h2>Bestehende Zuordnungen</h2><div class="huelle"><table>
+    <thead><tr><th class="links">Plattform</th><th class="links">Item-ID</th><th class="links">SKU</th><th class="links">Artikel</th><th></th></tr></thead>
+    <tbody>
+    {% for z in zuordnungen %}
+    <tr>
+      <td class="links">{{ z.plattform }}</td><td class="links">{{ z.item_id }}</td>
+      <td class="links">{{ z.artikel.artikelnummer }}</td><td class="links">{{ z.artikel.bezeichnung }}</td>
+      <td><form method="post" action="{% url 'ads:item_loeschen' z.pk %}">{% csrf_token %}<button class="knopf" type="submit">Entfernen</button></form></td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="5" class="leer links">Noch keine Zuordnungen.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div></div>
+</div></section>
+{% endblock %}
