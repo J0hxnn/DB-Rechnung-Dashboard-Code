@@ -22,7 +22,13 @@ class SlsRechnung(models.Model):
     zeile_nr = models.PositiveIntegerField(help_text="Zeilennummer in der Quelldatei")
     historydatum = models.DateField()
     belegnummer = models.CharField(max_length=64, db_index=True)
-    auftragsnummer = models.CharField(max_length=64, blank=True)
+    auftragsnummer = models.CharField(max_length=64)
+    auftrag_schluessel = models.CharField(
+        max_length=64,
+        blank=True,
+        db_index=True,
+        help_text="Auftragsnummer als Zahl normalisiert (wie die Excel mit *1); leer, wenn keine Zahl",
+    )
     land = models.CharField(max_length=100, help_text="Länderbezeichnung")
     versandart = models.CharField(max_length=100, blank=True)
     gewicht = models.DecimalField(

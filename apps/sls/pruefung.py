@@ -1,7 +1,7 @@
 """Prüfung je Zeile für SLS-Rechnungen (T-133), reine Logik ohne Datenbank.
 
-Pflichtspalten: Historydatum, Belegnummer, Länderbezeichnung, Anz. Art., Gesamt. Optional:
-Auftragsnummer, Versandart, Gewicht, Paketnummer, Pick, Pack, Pack weitere Art., Versandpreis
+Pflichtspalten: Historydatum, Belegnummer, Auftragsnummer (Schlüssel zu den Vorgängen),
+Länderbezeichnung, Anz. Art., Gesamt. Optional: Versandart, Gewicht, Paketnummer, Pick, Pack, Pack weitere Art., Versandpreis
 (fehlende Beträge zählen 0). Meldungen auf Deutsch mit Zeile, Spalte, Wert und Ursache wie bei
 den anderen Importen. Gesamt aus der Datei zählt; weicht es von der Summe der Teilbeträge ab,
 gibt es eine Warnung (in der Excel gilt Gesamt = Pick + Pack + Pack weitere + Versandpreis).
@@ -100,13 +100,13 @@ def pruefe_sls_tabelle(tabelle, zuordnung) -> Pruefergebnis:
             i = index.get(feld)
             return None if i is None else zellen[i]
 
-        for feld in ("belegnummer", "land"):
+        for feld in ("belegnummer", "auftragsnummer", "land"):
             wert = _text(hole(feld))
             if wert == "":
                 melde(feld, "", "Pflichtfeld ist leer.", FEHLER, "pflichtfeld")
             else:
                 werte[feld] = wert
-        for feld in ("auftragsnummer", "versandart", "paketnummer"):
+        for feld in ("versandart", "paketnummer"):
             werte[feld] = _text(hole(feld))
 
         roh_datum = hole("historydatum")

@@ -17,7 +17,14 @@ SLS_FELDER = (
     "versandpreis",
     "gesamt",
 )
-PFLICHTFELDER = ("historydatum", "belegnummer", "land", "anzahl_artikel", "gesamt")
+PFLICHTFELDER = (
+    "historydatum",
+    "belegnummer",
+    "auftragsnummer",
+    "land",
+    "anzahl_artikel",
+    "gesamt",
+)
 BETRAGSFELDER = ("pick", "pack", "pack_weitere", "versandpreis")
 
 SLS_SYNONYME = {

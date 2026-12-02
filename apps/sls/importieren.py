@@ -23,6 +23,7 @@ from apps.imports.uploads import pruefe_upload, speichere_upload
 from .models import SlsRechnung
 from .pruefung import kontrollsummen_sls, pruefe_sls_tabelle
 from .spalten import schlage_sls_zuordnung_vor
+from .verknuepfung import auftrag_schluessel
 
 NULL = Decimal(0)
 SUMMEN = ("summe_gesamt", "summe_versandpreis", "summe_artikel")
@@ -137,7 +138,8 @@ def uebernehme_sls(imp, modus=None):
             zeile_nr=nr,
             historydatum=dt.date.fromisoformat(w["historydatum"]),
             belegnummer=w["belegnummer"],
-            auftragsnummer=w.get("auftragsnummer", ""),
+            auftragsnummer=w["auftragsnummer"],
+            auftrag_schluessel=auftrag_schluessel(w["auftragsnummer"]),
             land=w["land"],
             versandart=w.get("versandart", ""),
             gewicht=Decimal(w["gewicht"]) if w.get("gewicht") else None,
