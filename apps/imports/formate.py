@@ -35,7 +35,8 @@ def parse_betrag(roh):
         raise FormatFehler("Betrag liegt als Gleitkommazahl vor; Text erwartet.")
     if isinstance(roh, int | Decimal):
         return Gelesen(Decimal(roh))
-    text = str(roh).replace("\u00a0", " ").strip().replace(" ", "")
+    original = str(roh).replace("\u00a0", " ").strip()
+    text = original.replace(" ", "")
     text = text.removesuffix("€").removesuffix("EUR").strip()
     if not text:
         raise FormatFehler("Betrag fehlt.")
@@ -54,11 +55,11 @@ def parse_betrag(roh):
         warnungen = (f"Wert „{text}“ ist englisch geschrieben (1,234.56).",)
         norm = text.replace(",", "")
     else:
-        raise FormatFehler(f"„{text}“ ist kein gültiger Betrag.")
+        raise FormatFehler(f"„{original}“ ist kein gültiger Betrag.")
     try:
         return Gelesen(Decimal(norm), warnungen)
     except InvalidOperation:
-        raise FormatFehler(f"„{text}“ ist kein gültiger Betrag.") from None
+        raise FormatFehler(f"„{original}“ ist kein gültiger Betrag.") from None
 
 
 _DATUM_DE = re.compile(r"^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})$")

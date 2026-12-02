@@ -48,32 +48,32 @@ class SicheresEinlesen(SimpleTestCase):
     def test_gespeicherter_wert_wird_gelesen_nicht_die_formel(self):
         xlsx = mappe_mit_formel()
         blatt = (
-            '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/'
-            'spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><f>1+1</f><v>7</v>'
-            "</c></row></sheetData></worksheet>"
-        ).encode()
+            b'<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/'
+            b'spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><f>1+1</f><v>7</v>'
+            b"</c></row></sheetData></worksheet>"
+        )
         zeilen = lese_xlsx(io.BytesIO(mit_ersetztem_blatt(xlsx, blatt)))
         self.assertEqual(zeilen[0], (7,))  # gespeicherter Wert, nicht 2
 
     def test_entity_expansion_wird_abgewehrt(self):
         bombe = (
-            '<?xml version="1.0"?><!DOCTYPE d [<!ENTITY a "aaaaaaaaaa">'
-            '<!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">'
-            '<!ENTITY c "&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;">]>'
-            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>&c;</t></is></c></row>'
-            "</sheetData></worksheet>"
-        ).encode()
+            b'<?xml version="1.0"?><!DOCTYPE d [<!ENTITY a "aaaaaaaaaa">'
+            b'<!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">'
+            b'<!ENTITY c "&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;">]>'
+            b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            b'<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>&c;</t></is></c></row>'
+            b"</sheetData></worksheet>"
+        )
         with self.assertRaises(DateiNichtLesbar):
             lese_xlsx(io.BytesIO(mit_ersetztem_blatt(mappe_mit_formel(), bombe)))
 
     def test_xxe_externe_entitaet_wird_abgewehrt(self):
         xxe = (
-            '<?xml version="1.0"?><!DOCTYPE d [<!ENTITY x SYSTEM "file:///etc/passwd">]>'
-            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>&x;</t></is></c></row>'
-            "</sheetData></worksheet>"
-        ).encode()
+            b'<?xml version="1.0"?><!DOCTYPE d [<!ENTITY x SYSTEM "file:///etc/passwd">]>'
+            b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            b'<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>&x;</t></is></c></row>'
+            b"</sheetData></worksheet>"
+        )
         with self.assertRaises(DateiNichtLesbar):
             lese_xlsx(io.BytesIO(mit_ersetztem_blatt(mappe_mit_formel(), xxe)))
 

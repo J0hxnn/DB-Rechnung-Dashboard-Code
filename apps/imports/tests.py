@@ -3,8 +3,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, override_settings
 from openpyxl import Workbook
 
@@ -43,7 +43,7 @@ class EndungenUndInhalt(SimpleTestCase):
     def test_xlsx_und_csv_werden_angenommen(self):
         self.assertEqual(pruefe(xlsx_bytes(), "a.xlsx").art, "xlsx")
         self.assertEqual(
-            pruefe("Artikel;Umsatz\nA-1;1,5\n".encode(), "a.csv").art, "csv"
+            pruefe(b"Artikel;Umsatz\nA-1;1,5\n", "a.csv").art, "csv"
         )
         self.assertEqual(pruefe("Müller;€\n".encode("cp1252"), "B.CSV").art, "csv")
 
@@ -114,8 +114,6 @@ class Groessenlimits(SimpleTestCase):
         bombe = zip_mit({"xl/worksheets/gross.xml": b"0" * (5 * 1024 * 1024)})
         # file_size im Header auf 1 Byte fälschen: reales Entpacken muss trotzdem greifen
         daten = bytearray(bombe)
-        with zipfile.ZipFile(io.BytesIO(bombe)) as z:
-            info = z.getinfo("xl/worksheets/gross.xml")
         gross = (5 * 1024 * 1024).to_bytes(4, "little")
         klein = (1).to_bytes(4, "little")
         for pos in range(len(daten) - 3):

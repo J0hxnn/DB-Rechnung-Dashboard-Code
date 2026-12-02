@@ -92,7 +92,7 @@ def _pruefe_xlsx(datei):
     try:
         mappe = load_workbook(datei, read_only=True, data_only=True, keep_vba=False)
         mappe.close()
-    except Exception:
+    except Exception:  # noqa: BLE001 - openpyxl wirft je nach Defekt viele Typen
         raise _fehler("Die Excel-Datei lässt sich nicht einlesen.") from None
     finally:
         datei.seek(0)
