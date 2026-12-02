@@ -1,12 +1,27 @@
 name: CI
+# CI-Minuten sparen (T-022): nur bei Pull Requests und auf main, nicht bei jedem Branch-Push; alte
+# Läufe eines PR werden bei einem neuen Push abgebrochen; reine Doku löst nichts aus. In PRs laufen
+# die schnellen Prüfungen (ruff, mypy, pytest, makemigrations, gitleaks, Skripte). Die schweren
+# Docker-Jobs (compose, compose-prod, compose-eigener-caddy) laufen auf main, nachts und per Hand.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ["**.md", "docs/**"]
   push:
     branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  schedule:
+    - cron: "23 2 * * *"  # nachts 02:23 UTC: nur die Docker-Jobs
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   checks:
+    if: github.event_name != 'schedule'
+    timeout-minutes: 25
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -26,6 +41,9 @@ jobs:
         with:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
       - run: uv python install 3.14
       - run: uv sync --locked
       - run: uv run ruff check .
@@ -51,6 +69,8 @@ jobs:
       - run: scripts/check_no_unsafe_output.sh
       - run: scripts/check_sql.sh
   secrets:
+    if: github.event_name != 'schedule'
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,6 +81,8 @@ jobs:
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.0/gitleaks_8.30.0_linux_x64.tar.gz | tar -xz gitleaks
           ./gitleaks git --redact -v .
   compose:
+    if: github.event_name != 'pull_request'
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -79,6 +101,8 @@ jobs:
         run: docker compose -f compose.dev.yml logs --no-color
   compose-prod:
     # Standard-Betrieb: hinter einem vorhandenen Caddy (hier nachgestellt wie Betreibers Proxy).
+    if: github.event_name != 'pull_request'
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     env:
       POSTGRES_PASSWORD: ci-only-pw
@@ -188,6 +212,8 @@ jobs:
           docker logs "$PROXY_CADDY" || true
   compose-eigener-caddy:
     # Fallback: eigener Caddy mit Profil caddy (80/443, Domain per ENV, /data auf Volume).
+    if: github.event_name != 'pull_request'
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     env:
       POSTGRES_PASSWORD: ci-only-pw
@@ -242,6 +268,7 @@ jobs:
     # Nur auf main: Image bauen und mit dem Git-SHA nach GHCR schieben (privates Paket des Repos).
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [checks, compose, compose-prod, compose-eigener-caddy, secrets]
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     permissions:
       contents: read
