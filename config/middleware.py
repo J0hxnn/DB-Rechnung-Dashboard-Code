@@ -1,0 +1,24 @@
+"""Echte Client-IP hinter dem Caddy-Proxy (T-039)."""
+
+from collections.abc import Callable
+
+from django.conf import settings
+from django.http import HttpRequest, HttpResponse
+
+
+class ClientIpMiddleware:
+    """Setzt REMOTE_ADDR aus dem letzten Eintrag von X-Forwarded-For, aber nur wenn die
+    Anfrage von einem vertrauten Proxy (``TRUSTED_PROXIES``) kommt. Caddy hängt die
+    Adresse des Verbindungspartners hinten an; vom Client mitgeschickte Einträge stehen
+    davor und werden ignoriert."""
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        trusted = getattr(settings, "TRUSTED_PROXIES", ())
+        if trusted and request.META.get("REMOTE_ADDR") in trusted:
+            xff = request.META.get("HTTP_X_FORWARDED_FOR", "")
+            if xff:
+                request.META["REMOTE_ADDR"] = xff.split(",")[-1].strip()
+        return self.get_response(request)
