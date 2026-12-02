@@ -12,7 +12,7 @@ from apps.imports import abschluss, services
 from apps.imports.models import Import, Kanal, Periode
 
 from .importieren import periode_fuer, starte_ads_import
-from .models import AdsKostensatz
+from .models import AdsKostensatz, FirmenebenenBuchung
 from .periodisierung import (
     abgeschlossene_monate,
     kosten_der_periode,
@@ -103,6 +103,20 @@ class Periodisierung(Basis):
 class AbgeschlosseneMonate(Basis):
     def schliesse(self, jahr, monat):
         p = self.monat(jahr, monat)
+        # Ads ohne Zuordnung verhindern den Abschluss (T-115); hier bewusst auf Firmenebene gebucht,
+        # wie es ein Nutzer vor dem Abschluss täte.
+        for plattform, konto, kampagne in (
+            AdsKostensatz.objects.filter(datum__gte=p.beginn, datum__lte=p.ende)
+            .values_list("plattform", "konto", "kampagne")
+            .distinct()
+        ):
+            FirmenebenenBuchung.objects.get_or_create(
+                periode=p,
+                plattform=plattform,
+                konto=konto,
+                kampagne=kampagne,
+                defaults={"begruendung": "Test"},
+            )
         abschluss.abschliessen(p, self.nutzer)
         return p
 
