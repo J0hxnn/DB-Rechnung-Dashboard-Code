@@ -460,12 +460,16 @@ def bisherige_importe(imp):
 
 def konflikte(imp):
     """Was vor der Übernahme angezeigt werden muss: doppelte Datei, bestehende Daten."""
-    bisherige = (
-        _ads().kollidierende_importe(imp)
-        if art_des_imports(imp) == "ads"
-        else list(bisherige_importe(imp))
-    )
-    return {"doppelte_datei": doppelte_datei(imp), "bisherige": bisherige}
+    ads = art_des_imports(imp) == "ads"
+    return {
+        "doppelte_datei": doppelte_datei(imp),
+        "bisherige": _ads().kollidierende_importe(imp)
+        if ads
+        else list(bisherige_importe(imp)),
+        "abgeschlossene_monate": _ads().abgeschlossene_monate_der_vorschau(imp)
+        if ads
+        else [],
+    }
 
 
 def _entferne_import(imp):
@@ -493,7 +497,12 @@ def nimm_zurueck(imp, nutzer=None, grund=""):
     imp = Import.objects.select_for_update().get(pk=imp.pk)
     if imp.status != Import.Status.UEBERNOMMEN:
         raise ImportFehler("Nur ein übernommener Import kann zurückgenommen werden.")
-    _pruefe_offen(imp.periode)
+    if art_des_imports(imp) == "ads":
+        _ads().pruefe_ruecknahme(
+            imp
+        )  # alle Monate der Kostendaten, nicht nur der Anker
+    else:
+        _pruefe_offen(imp.periode)
     anzahl = _entferne_import(imp)
     Aenderung.objects.create(
         nutzer=nutzer if nutzer is not None and nutzer.is_authenticated else None,

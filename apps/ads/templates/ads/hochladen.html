@@ -10,7 +10,7 @@
     <h1>Ads-Bericht hochladen</h1>
     <p class="lead">Pflichtspalten: Datum, Plattform, Kampagne, Kosten. Optional: Konto, Item-/Produkt-ID, Klicks, Impressionen, Conversion-Wert. Es wird zuerst nur eine Vorschau erzeugt.</p>
   </div>
-  <p class="aktionen"><a class="knopf" href="{% url 'imports:protokoll' %}">Import-Protokoll</a></p>
+  <p class="aktionen"><a class="knopf" href="{% url 'imports:protokoll' %}">Import-Protokoll</a> <a class="knopf" href="{% url 'perioden' %}">Monatsabschluss</a></p>
   <form method="post" enctype="multipart/form-data" class="panel formular">
     {% csrf_token %}
     {{ form.non_field_errors }}

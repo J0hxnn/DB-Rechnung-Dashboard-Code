@@ -11,6 +11,7 @@ Datei); zählen tun die Kosten im Monat ihres Datums.
 import calendar
 import datetime as dt
 from decimal import Decimal
+from pathlib import Path
 
 from django.db import transaction
 from django.utils import timezone
@@ -22,6 +23,11 @@ from apps.imports.uploads import pruefe_upload, speichere_upload
 
 from .itemzuordnung import OffenesItem, zuordnungen_dict
 from .models import AdsKostensatz
+from .periodisierung import (
+    abgeschlossene_monate,
+    pruefe_tage_offen,
+    tage_des_imports,
+)
 from .pruefung import kontrollsummen_ads, pruefe_ads_tabelle
 from .spalten import schlage_ads_zuordnung_vor
 
@@ -73,6 +79,13 @@ def starte_ads_import(
         tabelle, felder, kosten_basis, steuersatz, zuordnungen_dict()
     )
     gueltig = _gueltige_werte(erg)
+    # T-116: Kosten in abgeschlossenen Monaten nimmt die Plattform nicht mehr an.
+    tage = [z["werte"]["datum"] for z in erg.zeilen if "datum" in z["werte"]]
+    try:
+        pruefe_tage_offen(tage)
+    except ImportFehler:
+        Path(pfad).unlink(missing_ok=True)
+        raise
     anker_tag = max((w["datum"] for w in gueltig), default=timezone.localdate())
     imp = Import.objects.create(
         periode=periode_fuer(anker_tag),
@@ -140,6 +153,7 @@ def kollidierende_importe(imp):
 
 def uebernehme_ads(imp, modus=None):
     """Stufe 2 für Ads: alles oder nichts (läuft in der Transaktion von services.uebernehme)."""
+    pruefe_tage_offen(dt.date.fromisoformat(w["datum"]) for _, w in _zeilen_werte(imp))
     kollisionen = _bestehende_kollisionen(imp)
     if kollisionen:
         if modus != services.ERSETZEN:
@@ -150,6 +164,7 @@ def uebernehme_ads(imp, modus=None):
                 "bitte „ersetzen“ wählen."
             )
         for alt in kollidierende_importe(imp):
+            pruefe_tage_offen(tage_des_imports(alt))
             services._entferne_import(alt)
     neu = [
         AdsKostensatz(
@@ -206,6 +221,18 @@ def stimme_ab_ads(imp):
                     f"{name}: Kontrollsumme {imp.kontrollsummen.get(name)}, übernommene Daten {wert}"
                 )
     return abweichungen
+
+
+def pruefe_ruecknahme(imp):
+    """Rücknahme eines Ads-Imports: alle Monate seiner Kostensätze müssen offen sein (T-116)."""
+    pruefe_tage_offen(tage_des_imports(imp))
+
+
+def abgeschlossene_monate_der_vorschau(imp):
+    """Abgeschlossene Monate unter den Kostendaten der Vorschau (Hinweis vor der Übernahme)."""
+    return abgeschlossene_monate(
+        dt.date.fromisoformat(w["datum"]) for _, w in _zeilen_werte(imp)
+    )
 
 
 @services._als_importfehler
