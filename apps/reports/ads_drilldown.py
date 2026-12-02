@@ -9,10 +9,10 @@ die am Kostendatum gültige Kampagnenzuordnung.
 from dataclasses import dataclass
 from decimal import Decimal
 
-from apps.ads.models import AdsKostensatz, ItemZuordnung
-from apps.ads.rechnung import _gueltig, _zuordnungen, ausgaben_der_periode
+from apps.ads.models import AdsKostensatz
+from apps.ads.rechnung import ausgaben_der_periode, einordne_saetze
 from apps.ads.schluessel import STANDARD, schluessel_je_topf
-from apps.imports.models import Artikel, Import, Periode
+from apps.imports.models import Artikel, Periode
 from calc.ads_verteilung import Topf
 
 from .auswertung import NULL, _zeilen
@@ -21,7 +21,8 @@ from .auswertung import NULL, _zeilen
 @dataclass(frozen=True)
 class DirekterSatz:
     satz: AdsKostensatz
-    quelle: str  # „Item-ID“ oder „Kampagne“
+    quelle: str  # „Item-ID“, „Item-ID (Variante)“ oder „Kampagne“
+    betrag: Decimal  # Anteil dieses Produkts (bei Varianten ein Teil des Kostensatzes)
 
 
 @dataclass(frozen=True)
@@ -39,24 +40,18 @@ class Drilldown:
 
 
 def drilldown(periode: Periode, artikel: Artikel) -> Drilldown:
-    kosten = AdsKostensatz.objects.filter(
-        datum__range=(periode.beginn, periode.ende),
-        import_lauf__status=Import.Status.UEBERNOMMEN,
-    ).order_by("datum", "id")
-    items = {
-        (i.plattform, i.item_id): i.artikel_id for i in ItemZuordnung.objects.all()
-    }
-    zuordnungen = _zuordnungen()
     direkt: list[DirekterSatz] = []
-    for k in kosten:
-        zugeordnet = items.get((k.plattform, k.item_id)) if k.item_id else None
-        if zugeordnet is not None:
-            if zugeordnet == artikel.pk:
-                direkt.append(DirekterSatz(k, "Item-ID"))
+    for e in einordne_saetze(
+        periode
+    ):  # dieselbe Einordnung wie die Rechnung (eine Stelle)
+        if e.art != "direkt":
             continue
-        z = _gueltig(zuordnungen.get((k.plattform, k.konto, k.kampagne), []), k.datum)
-        if z is not None and z.artikel_id == artikel.pk:
-            direkt.append(DirekterSatz(k, "Kampagne"))
+        if e.verteilung:
+            anteil = sum((b for a, _, b in e.verteilung if a == artikel.pk), NULL)
+            if anteil:
+                direkt.append(DirekterSatz(e.satz, e.quelle, anteil))
+        elif e.artikel_id == artikel.pk:
+            direkt.append(DirekterSatz(e.satz, e.quelle, e.satz.kosten_netto))
 
     # Kostentöpfe, aus denen auf dieses Produkt verteilt werden kann: seine Gruppe und die Kanäle,
     # in denen es im Zeitraum verkauft wurde.
@@ -76,4 +71,4 @@ def drilldown(periode: Periode, artikel: Artikel) -> Drilldown:
         TopfAnteil(t, schluessel.get(t, STANDARD).value, betrag)
         for t, betrag in sorted(summen.items(), key=lambda x: (x[0].art, x[0].name))
     ]
-    return Drilldown(direkt, sum((d.satz.kosten_netto for d in direkt), NULL), toepfe)
+    return Drilldown(direkt, sum((d.betrag for d in direkt), NULL), toepfe)

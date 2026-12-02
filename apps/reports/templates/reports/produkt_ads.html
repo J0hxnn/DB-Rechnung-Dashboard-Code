@@ -27,7 +27,7 @@
       <thead><tr><th scope="col">Datum</th><th scope="col">Plattform</th><th scope="col">Konto</th><th scope="col">Kampagne</th><th scope="col">Item-ID</th><th scope="col">Zuordnung über</th><th scope="col">Klicks</th><th scope="col">Kosten netto</th></tr></thead>
       <tbody>
       {% for d in detail.direkt %}
-        <tr><td>{{ d.satz.datum|date:"d.m.Y" }}</td><td>{{ d.satz.plattform }}</td><td>{{ d.satz.konto }}</td><td>{{ d.satz.kampagne }}</td><td>{{ d.satz.item_id|default:"–" }}</td><td>{{ d.quelle }}</td><td>{{ d.satz.klicks }}</td><td>{{ d.satz.kosten_netto|euro }}</td></tr>
+        <tr><td>{{ d.satz.datum|date:"d.m.Y" }}</td><td>{{ d.satz.plattform }}</td><td>{{ d.satz.konto }}</td><td>{{ d.satz.kampagne }}</td><td>{{ d.satz.item_id|default:"–" }}</td><td>{{ d.quelle }}</td><td>{{ d.satz.klicks }}</td><td>{{ d.betrag|euro }}</td></tr>
       {% empty %}<tr><td colspan="8" class="leer">Keine direkt zugeordneten Kostensätze in dieser Periode.</td></tr>{% endfor %}
       </tbody>
       <tfoot><tr><th scope="row" colspan="7">Summe direkt</th><td>{{ detail.direkt_summe|euro }}</td></tr></tfoot>
