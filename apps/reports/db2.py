@@ -29,6 +29,8 @@ from calc.rundung import runde
 
 from .auswertung import NULL, _netto, _zeilen, ist_variabel
 
+VERSAND_ARTIKELNUMMER = "1000"  # Artikel 1000 ist Versand, kein Produkt
+
 
 @dataclass(frozen=True)
 class Db2Zeile:
@@ -47,7 +49,14 @@ class Db2Zeile:
     )
 
     @property
+    def ist_versand(self) -> bool:
+        """Artikel 1000 ist Versand und kein Produkt: ausgewiesen, aber nicht in Top/Flop."""
+        return self.artikelnummer == VERSAND_ARTIKELNUMMER
+
+    @property
     def name(self) -> str:
+        if self.ist_versand:
+            return f"Versand (Artikel {self.artikelnummer})"
         return (
             f"{self.artikelnummer} · {self.bezeichnung}"
             if self.artikelnummer
@@ -204,8 +213,9 @@ def db2_je_produkt(periode: Periode, kanal: Kanal | None = None) -> Db2Ergebnis:
 def top_und_flop(
     ergebnis: Db2Ergebnis, anzahl: int = 5
 ) -> tuple[list[Db2Zeile], list[Db2Zeile]]:
-    """Beste und schlechteste Produkte nach DB2; ein Produkt steht nie in beiden Listen."""
-    absteigend = sorted(ergebnis.zeilen, key=lambda z: (-z.db2, z.artikelnummer))
+    """Beste und schlechteste Produkte nach DB2; ein Produkt steht nie in beiden Listen, Versand zählt nicht."""
+    produkte = [z for z in ergebnis.zeilen if not z.ist_versand]
+    absteigend = sorted(produkte, key=lambda z: (-z.db2, z.artikelnummer))
     top = absteigend[:anzahl]
     namen = {z.artikel_id for z in top}
     flop = [z for z in reversed(absteigend) if z.artikel_id not in namen][:anzahl]
@@ -215,6 +225,6 @@ def top_und_flop(
 def ads_aber_negativ(ergebnis: Db2Ergebnis) -> list[Db2Zeile]:
     """Produkte, die Werbung bekommen haben und danach im Minus liegen, größter Verlust zuerst."""
     return sorted(
-        (z for z in ergebnis.zeilen if z.ads > 0 and z.db2 < 0),
+        (z for z in ergebnis.zeilen if z.ads > 0 and z.db2 < 0 and not z.ist_versand),
         key=lambda z: (z.db2, z.artikelnummer),
     )

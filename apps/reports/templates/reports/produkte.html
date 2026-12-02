@@ -43,7 +43,7 @@
     <tbody>
     {% for z in zeilen %}
       <tr{% if z.negativ %} class="negativ"{% endif %}>
-        <td>{{ z.name }}{% if z.negativ %} <span class="chip">DB2 negativ</span>{% endif %}</td>
+        <td>{{ z.name }}{% if z.ist_versand %} <span class="chip">Versand</span>{% endif %}{% if z.negativ %} <span class="chip">DB2 negativ</span>{% endif %}</td>
         <td>{{ z.nettoumsatz|euro }}</td><td>{{ z.db1|euro }}</td><td>{{ z.db1_marge|prozent }}</td>
         <td>{{ z.ads_direkt|euro }}</td><td>{{ z.ads_geschluesselt|euro }}</td>
         <td>{{ z.db2|euro }}</td><td>{{ z.db2_marge|prozent }}</td>
