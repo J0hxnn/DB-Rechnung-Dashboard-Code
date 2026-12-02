@@ -1,18 +1,29 @@
-"""DB1/DB2 je Produkt: Brücke Datenbank -> Rechenkern (T-118).
+"""DB1/DB2 je Produkt: Brücke Datenbank -> Rechenkern (T-117, T-118).
 
-`db2_je_produkt` liefert je Artikel Nettoumsatz, DB1 und die Ads-Beträge. Alles Weitere (DB2, Margen,
-TACoS, POAS, ROAS) rechnet calc/produktkennzahlen.py. Die Funktion ist die Nahtstelle zu T-117 (W3):
-Bis der Rechenkern für Ads steht, liefert sie DB1 wie die Artikel-Rangliste und Ads = 0 mit
-`ads_verfuegbar=False`. Felder werden von T-117 nur additiv ergänzt; `schluessel` ist heute ein Text
-und kann später eine Liste werden (eine Zeile in `schluessel_text`).
+`db2_je_produkt` liefert je Artikel Nettoumsatz, DB1 und die Ads-Beträge. Die Ads rechnet
+calc/ads_verteilung.py (direkt je Produkt, geschlüsselt nach Verteilschlüssel je Kostentopf,
+Rest auf die Firmenebene); alles Weitere (DB2, Margen, TACoS, POAS, ROAS) rechnet
+calc/produktkennzahlen.py. Ohne Ads-Kosten in der Periode ist `ads_verfuegbar` False und alle Ads
+sind 0. Mit Kanalfilter erscheinen nur Ads aus Kostentöpfen dieses Kanals, direkte und
+Gruppen-Ads sind nicht kanalbezogen und stehen nur in der Gesamtsicht. Felder werden nur additiv
+ergänzt; `schluessel` ist ein Text (die genutzten Schlüssel, getrennt durch Komma).
 """
 
 from dataclasses import dataclass
 from decimal import Decimal
 
-from apps.imports.models import Kanal, Periode
+from apps.ads.rechnung import ausgaben_der_periode
+from apps.ads.schluessel import schluessel_je_topf
+from apps.imports.models import Artikel, Kanal, Periode
 from apps.imports.stufen import pruefe_periode
 from calc import produktkennzahlen as pk
+from calc.ads_verteilung import (
+    Ausgabe,
+    Db2Abstimmung,
+    Verkauf,
+    pruefe_db2,
+    verteile_ads,
+)
 from calc.formeln import Ergebnis, db
 from calc.rundung import runde
 
@@ -89,6 +100,8 @@ class Db2Ergebnis:
     zeilen: list[Db2Zeile]
     firmenebene: Db2Zeile
     ads_verfuegbar: bool
+    warnungen: tuple[str, ...] = ()  # z. B. Schlüssel DB1 „verschleiert Verluste“
+    abstimmung: Db2Abstimmung | None = None  # Σ DB2 + Firmenebene = gesamt
 
     def summe(self) -> Db2Zeile:
         """Gesamtzeile: Produkte plus Firmenebene, Margen aus den Summen."""
@@ -105,37 +118,87 @@ class Db2Ergebnis:
 
 
 def db2_je_produkt(periode: Periode, kanal: Kanal | None = None) -> Db2Ergebnis:
-    """Übergangsrechnung bis T-117: DB1 je Artikel (Erlöse − variable Kosten), Ads = 0."""
+    """DB1 je Artikel (Erlöse − variable Kosten) und Ads je Produkt, DB2 aus calc/."""
     pruefe_periode(periode)
-    erloese: dict[int, Decimal] = {}
-    kosten: dict[int, Decimal] = {}
-    artikel: dict[int, tuple[str, str]] = {}
+    erloese: dict[tuple[int, str], Decimal] = {}
+    kosten: dict[tuple[int, str], Decimal] = {}
+    menge: dict[tuple[int, str], Decimal] = {}
+    artikel: dict[int, Artikel] = {}
     zeilen = _zeilen(periode)
     if kanal is not None:
         zeilen = zeilen.filter(kanal=kanal)
-    for z in zeilen:
+    for z in zeilen.select_related("artikel__gruppe"):
         if z.artikel is None:
             continue
         a = z.artikel
-        artikel[a.pk] = (a.artikelnummer, a.bezeichnung)
-        erloese.setdefault(a.pk, NULL)
-        kosten.setdefault(a.pk, NULL)
+        artikel[a.pk] = a
+        schluessel = (a.pk, z.kanal.name)
+        erloese.setdefault(schluessel, NULL)
+        kosten.setdefault(schluessel, NULL)
+        menge.setdefault(schluessel, NULL)
         if z.kostenart is None:
-            erloese[a.pk] += _netto(z)
+            erloese[schluessel] += _netto(z)
+            menge[schluessel] += z.menge or NULL
         elif ist_variabel(z.kostenart):
-            kosten[a.pk] += _netto(z)
+            kosten[schluessel] += _netto(z)
+
+    gruppenname: dict[int, str | None] = {
+        k: (a.gruppe.name if a.gruppe is not None else None) for k, a in artikel.items()
+    }
+    verkaeufe = [
+        Verkauf(
+            str(pk_),
+            kanalname,
+            gruppenname[pk_],
+            erloese[(pk_, kanalname)],
+            menge[(pk_, kanalname)],
+            db(erloese[(pk_, kanalname)], kosten[(pk_, kanalname)]),
+        )
+        for (pk_, kanalname) in erloese
+    ]
+    ads = ausgaben_der_periode(periode)
+    ausgaben: list[Ausgabe] = ads.ausgaben
+    if kanal is not None:  # nur Kostentöpfe dieses Kanals sind kanalbezogen
+        ausgaben = [
+            a
+            for a in ausgaben
+            if a.topf and a.topf.art == "kanal" and a.topf.name == kanal.name
+        ]
+    verteilung = verteile_ads(verkaeufe, ausgaben, schluessel_je_topf(periode.ende))
+
+    fehlende = [int(k) for k in verteilung.artikel if int(k) not in artikel]
+    for a in Artikel.objects.filter(pk__in=fehlende):
+        artikel[a.pk] = a
     ergebnis = [
         Db2Zeile(
-            pk_,
-            artikel[pk_][0],
-            artikel[pk_][1],
-            runde(erloese[pk_]),
-            runde(db(erloese[pk_], kosten[pk_])),
+            int(k),
+            artikel[int(k)].artikelnummer,
+            artikel[int(k)].bezeichnung,
+            runde(v.nettoumsatz),
+            runde(v.db1),
+            v.ads_direkt,
+            v.ads_geschluesselt,
+            ", ".join(v.schluessel),
+            ads.conversion.get(k),
         )
-        for pk_ in erloese
+        for k, v in verteilung.artikel.items()
     ]
-    firma = Db2Zeile(None, "", "Firmenebene (nicht zugeordnet)", NULL, NULL)
-    return Db2Ergebnis(sorted(ergebnis, key=lambda z: z.artikelnummer), firma, False)
+    firma = Db2Zeile(
+        None,
+        "",
+        "Firmenebene (nicht zugeordnet)",
+        NULL,
+        NULL,
+        verteilung.firmenebene_ads,
+        NULL,
+    )
+    return Db2Ergebnis(
+        sorted(ergebnis, key=lambda z: z.artikelnummer),
+        firma,
+        ads.vorhanden,
+        verteilung.warnungen,
+        pruefe_db2(verteilung, ausgaben),
+    )
 
 
 def top_und_flop(
