@@ -7,6 +7,7 @@ from django.test import TestCase
 
 from apps.imports.models import Datenzeile, Import, Kanal, Kostenart, Periode, Stufe
 from apps.reports import kennzahlen
+from apps.reports.auswertung import summen
 from apps.reports.kennzahlen import (
     KENNZAHLEN,
     Kennzahl,
@@ -60,9 +61,20 @@ class KennzahlenTest(TestCase):
     def setUp(self):
         self.p = periode_mit(2026, 3, "200.00", "80.00", "50.00")
 
-    def test_hoechstens_acht_kennzahlen(self):
+    def test_hoechstens_acht_kennzahlen_nach_der_excel(self):
         self.assertLessEqual(len(KENNZAHLEN), 8)
         self.assertEqual(sum(k.hervorgehoben for k in KENNZAHLEN), 1)
+        # Excel „Überblick“: DB, Belege, DB je Beleg, Artikelzeilen, DB je Artikelzeile
+        schluessel = [k.schluessel for k in KENNZAHLEN]
+        for erwartet in (
+            "db",
+            "belege",
+            "db_je_beleg",
+            "artikelzeilen",
+            "db_je_artikelzeile",
+        ):
+            self.assertIn(erwartet, schluessel)
+        self.assertEqual(len(schluessel), len(set(schluessel)))
 
     def test_werte_gleich_rechenkern(self):
         werte = {
@@ -77,9 +89,17 @@ class KennzahlenTest(TestCase):
         self.assertEqual(
             werte["betriebsergebnis"], formeln.betriebsergebnis(db, D("50"))
         )
-        self.assertEqual(werte["break_even"], be)
+        # Excel-Überblick: Belege / Artikelzeilen kommen aus periode_mit nicht vor (keine Belegnummer)
+        self.assertEqual(werte["belege"], D(0))
+        self.assertIs(werte["db_je_beleg"], NV)
+        self.assertIs(werte["db_je_artikelzeile"], NV)
+        zusatz = {
+            k.schluessel: k.berechne(summen(self.p))
+            for k in kennzahlen.ZUSATZ_KENNZAHLEN
+        }
+        self.assertEqual(zusatz["break_even"], be)
         self.assertEqual(
-            werte["sicherheitsspanne"], formeln.sicherheitsspanne(D("200"), be)
+            zusatz["sicherheitsspanne"], formeln.sicherheitsspanne(D("200"), be)
         )
 
     def test_vormonat_und_vorjahr(self):
@@ -109,7 +129,7 @@ class KennzahlenTest(TestCase):
         p = periode_mit(2026, 4, "0.00", "0.00", "50.00")
         a = {x.kennzahl.schluessel: x for x in kennzahlen_der_periode(p)}
         self.assertIs(a["db_quote"].aktuell, NV)
-        self.assertIs(a["break_even"].aktuell, NV)
+        self.assertIs(a["db_je_beleg"].aktuell, NV)
 
     def test_liste_ist_konfigurierbar(self):
         nur = (Kennzahl("umsatz", "Nur Umsatz", "geld", lambda s: s.erloese),)

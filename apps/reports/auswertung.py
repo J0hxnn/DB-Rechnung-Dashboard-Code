@@ -18,6 +18,10 @@ from calc.netto import Basis, Umsatz, nettoerloes
 from calc.rundung import runde
 from calc.stufen import db_je_stufe
 
+# Welches Feld der Datenzeile die Belegnummer trägt (für „Anzahl Belege“). Standard: bestellnummer.
+# Die WaWi-Vorlage (T-100) legt die Belegnummer in `position` ab; dann hier auf "position" stellen.
+BELEG_FELD = "bestellnummer"
+VERSAND_ARTIKELNUMMER = "1000"  # Artikel 1000 ist Versand, kein Produkt (Excel: nicht als Artikelzeile gezählt)
 VARIABLE_BEZUGSOBJEKTE = (
     Stufe.Bezug.ARTIKEL,
     Stufe.Bezug.BESTELLUNG,
@@ -110,6 +114,8 @@ class Summen:
     erloese: Decimal
     variable_kosten: Decimal
     fixkosten: Decimal
+    belege: int = 0  # Anzahl verschiedener Belege (Excel „Überblick“)
+    artikelzeilen: int = 0  # Erlöszeilen mit Artikel, ohne Artikel 1000 (Versand)
 
 
 def summen(periode: Periode) -> Summen:
@@ -118,9 +124,19 @@ def summen(periode: Periode) -> Summen:
     erloese = NULL
     kosten: dict[str, Decimal] = {}
     zuordnung: dict[str, str] = {}
+    belege: set[str] = set()
+    artikelzeilen = 0
     for z in _zeilen(periode):
         if z.kostenart is None:
             erloese += _netto(z)
+            beleg = getattr(z, BELEG_FELD)
+            if beleg:
+                belege.add(beleg)
+            if (
+                z.artikel is not None
+                and z.artikel.artikelnummer != VERSAND_ARTIKELNUMMER
+            ):
+                artikelzeilen += 1
         else:
             name = z.kostenart.name
             kosten[name] = kosten.get(name, NULL) + _netto(z)
@@ -135,4 +151,4 @@ def summen(periode: Periode) -> Summen:
         (e.kosten for e in ergebnisse if bezug[e.stufe] not in VARIABLE_BEZUGSOBJEKTE),
         NULL,
     )
-    return Summen(erloese, variabel, fix)
+    return Summen(erloese, variabel, fix, len(belege), artikelzeilen)

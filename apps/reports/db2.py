@@ -28,9 +28,13 @@ from calc.ads_verteilung import (
 from calc.formeln import Ergebnis, db
 from calc.rundung import runde
 
-from .auswertung import NULL, _netto, _zeilen, ist_variabel
-
-VERSAND_ARTIKELNUMMER = "1000"  # Artikel 1000 ist Versand, kein Produkt
+from .auswertung import (
+    NULL,
+    VERSAND_ARTIKELNUMMER,
+    _netto,
+    _zeilen,
+    ist_variabel,
+)
 
 
 @dataclass(frozen=True)
