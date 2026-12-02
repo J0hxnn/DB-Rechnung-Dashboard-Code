@@ -4,7 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
     "defusedxml>=0.7.1",
-    "django>=6.1,<6.2",
+    "django[argon2]>=6.1,<6.2",
     "gunicorn>=27.0.1",
     "openpyxl>=3.1.5",
     "psycopg[binary]>=3.2",
