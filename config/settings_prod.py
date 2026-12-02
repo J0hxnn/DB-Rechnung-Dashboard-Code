@@ -15,9 +15,7 @@ CSRF_COOKIE_SECURE = True
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 # Kein Mailversand geplant; ein produktiver Backend-Eintrag erfüllt den Deploy-Check.
-MAILERS: dict[str, dict[str, object]] = {
-    "default": {
-        "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
-        "OPTIONS": {"host": os.environ.get("EMAIL_HOST", "localhost")},
-    }
+MAILERS["default"] = {  # django-stubs typisiert MAILERS (noch) zu eng
+    "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+    "OPTIONS": {"host": os.environ.get("EMAIL_HOST", "localhost")},  # type: ignore[dict-item]
 }
