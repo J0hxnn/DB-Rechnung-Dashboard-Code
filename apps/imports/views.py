@@ -97,7 +97,8 @@ def vorschau(request, pk):
             "konflikte": konflikte,
             "kann_uebernehmen": imp.status == Import.Status.VORSCHAU
             and not imp.zeilen_fehler
-            and not konflikte.get("doppelte_datei"),
+            and not konflikte.get("doppelte_datei")
+            and not konflikte.get("abgeschlossene_monate"),
         },
     )
 
