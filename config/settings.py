@@ -101,6 +101,9 @@ AUTH_PASSWORD_VALIDATORS = [
         "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
     },
     {
+        "NAME": "apps.accounts.validators.GeleaktepasswoerterValidator",
+    },
+    {
         "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
     },
 ]
