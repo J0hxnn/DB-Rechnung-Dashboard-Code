@@ -98,3 +98,11 @@ def sicherheitsspanne(umsatz, breakeven_umsatz_wert) -> Ergebnis:
     if NV in (umsatz, be) or umsatz == 0:
         return NV
     return (umsatz - be) / umsatz
+
+
+def durchschnitt(summe, anzahl) -> Ergebnis:
+    """Durchschnitt = Summe / Anzahl (z. B. DB je Beleg, DB je Artikelzeile); NV bei Anzahl 0."""
+    summe, anzahl = _d(summe, "summe"), _d(anzahl, "anzahl")
+    if NV in (summe, anzahl) or anzahl == 0:
+        return NV
+    return summe / anzahl

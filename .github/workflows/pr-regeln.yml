@@ -1,10 +1,18 @@
 # T-024: Regel "Aufgaben-ID im PR-Titel" (AGENTS.md) wird geprüft, nicht nur geschrieben.
 name: pr-regeln
+# CI-Minuten sparen: nur bei opened, edited und synchronize (nicht reopened); ein neuer Push bricht
+# den laufenden Lauf desselben PR ab.
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, edited, synchronize]
+permissions:
+  contents: read
+concurrency:
+  group: pr-regeln-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 jobs:
   titel:
+    timeout-minutes: 3
     runs-on: ubuntu-latest
     steps:
       - name: Titel enthält eine Aufgaben-ID (T-123)

@@ -39,6 +39,7 @@ from .models import (
     Kostenart,
     Periode,
     Periodenabschluss,
+    StilEinstandspreis,
     Stufe,
 )
 
@@ -309,7 +310,11 @@ def verbinde() -> None:
                 sender=modell,
                 dispatch_uid=f"abschluss_{modell._meta.label_lower}_{signal.__class__.__name__}_{id(signal)}",
             )
-    modelle_stamm: tuple[type[Model], ...] = (Einstandspreis, Gebuehrenregel)
+    modelle_stamm: tuple[type[Model], ...] = (
+        Einstandspreis,
+        StilEinstandspreis,
+        Gebuehrenregel,
+    )
     for modell in modelle_stamm:
         for signal in (pre_save, pre_delete):
             signal.connect(
