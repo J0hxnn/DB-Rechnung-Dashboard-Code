@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% load static zahlen %}
+{% block titel %}Pauschale gegen Ist · Controlling{% endblock %}
+{% block inhalt %}
+<link rel="stylesheet" href="{% static 'import.css' %}">
+<section class="band"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Provision</span>
+    <h1>Pauschale gegen Ist</h1>
+    <p class="lead">Die Pauschale (Provisionssatz der Regel auf den Erlös nach Retoure) gegen die Nettogebühr aus der Abrechnung, je Monat und Bestellung. DB1 rechnet weiter mit der Pauschale.</p>
+  </div>
+  <form method="get" class="aktionen">
+    <label>Kanal
+      <select name="kanal">{% for k in kanaele %}<option value="{{ k.pk }}"{% if k == kanal %} selected{% endif %}>{{ k }}</option>{% endfor %}</select>
+    </label>
+    <label>Monat <input type="month" name="monat" value="{{ monat }}"></label>
+    <button class="knopf" type="submit">Anzeigen</button>
+  </form>
+  {% if ergebnis %}
+    <p>Monat {{ monat }}{% if ergebnis.abgleich.geschaetzt %} · <span class="chip">geschätzt</span> Für diesen Monat liegt keine übernommene Abrechnung vor, die Werte sind die Pauschale.{% endif %}</p>
+    {% for h in ergebnis.hinweise %}<p class="leer">{{ h }}</p>{% endfor %}
+    {% with a=ergebnis.abgleich %}
+    <div class="panel"><div class="huelle">
+      <table>
+        <thead><tr><th class="links">Vergleich</th><th>Bestellungen</th><th>Pauschale</th><th>Ist</th></tr></thead>
+        <tbody>
+          <tr><td class="links">In beiden</td><td>{{ a.anzahl_vergleichbar }}</td><td>{{ a.pauschale_vergleichbar|euro }}</td><td>{{ a.ist_vergleichbar|euro }}</td></tr>
+          <tr><td class="links">Nur im Ist</td><td>{{ a.anzahl_nur_ist }}</td><td>–</td><td>{{ a.ist_nur|euro }}</td></tr>
+          <tr><td class="links">Nur in der Pauschale</td><td>{{ a.anzahl_nur_pauschale }}</td><td>{{ a.pauschale_nur|euro }}</td><td>–</td></tr>
+          <tr><td class="links">Differenz (Ist − Pauschale), vergleichbar</td><td></td><td></td><td>{{ a.differenz_vergleichbar|euro }}</td></tr>
+        </tbody>
+      </table>
+    </div></div>
+    {% endwith %}
+    {% if zeilen %}
+    <div class="panel"><div class="huelle">
+      <table>
+        <thead><tr><th class="links">Bestellnummer</th><th class="links">Status</th><th>Pauschale</th><th>Ist</th><th>Differenz</th></tr></thead>
+        <tbody>
+        {% for z in zeilen %}
+          <tr><td class="links">{{ z.bestellnummer }}</td><td class="links">{{ z.status }}</td>
+            <td>{% if z.pauschale is not None %}{{ z.pauschale|euro }}{% else %}–{% endif %}</td>
+            <td>{% if z.ist is not None %}{{ z.ist|euro }}{% else %}–{% endif %}</td>
+            <td>{% if z.differenz is not None %}{{ z.differenz|euro }}{% else %}–{% endif %}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div></div>
+    {% endif %}
+  {% else %}
+    <p class="leer">Es gibt noch keine übernommene Abrechnung. Wähle Kanal und Monat, um die Pauschale allein zu sehen.</p>
+  {% endif %}
+</div></section>
+{% endblock %}
