@@ -7,7 +7,7 @@ COPY . .
 RUN DJANGO_SETTINGS_MODULE=config.settings_prod DJANGO_SECRET_KEY=build-only DJANGO_ALLOWED_HOSTS=build-only \
     /opt/venv/bin/python manage.py collectstatic --noinput
 
-FROM python:3.14-slim-bookworm
+FROM python:3.15-slim-bookworm
 RUN useradd --system --uid 10001 --home /app app
 WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
