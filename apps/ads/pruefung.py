@@ -7,6 +7,8 @@ rechnet; bei brutto rechnet calc.netto mit dem angegebenen Steuersatz auf netto 
 Meldungen auf Deutsch mit Zeile, Spalte, Wert und Ursache wie bei den Bestellimporten.
 """
 
+import datetime as dt
+import re
 from decimal import Decimal
 
 from apps.imports.formate import FormatFehler, parse_datum
@@ -59,17 +61,36 @@ def _ganzzahl(roh) -> int:
     return int(zahl)
 
 
+_MONAT = re.compile(r"^(\d{4})-(\d{1,2})$|^(\d{1,2})[/.](\d{4})$")
+
+
+def monat_als_datum(roh) -> dt.date | None:
+    """„2026-03“, „03/2026“ oder „03.2026“ (Monatsangabe des Standard-Eingangsformats) -> 1. des Monats.
+
+    Alles andere (auch ein volles Datum) gibt None zurück und geht durch die normale Datumsprüfung."""
+    m = _MONAT.match(_text(roh))
+    if not m:
+        return None
+    jahr, monat = (int(m[1]), int(m[2])) if m[1] else (int(m[4]), int(m[3]))
+    return dt.date(jahr, monat, 1) if 1 <= monat <= 12 else None
+
+
 def pruefe_ads_tabelle(
     tabelle,
     zuordnung,
     kosten_basis=None,
     steuersatz: Decimal | None = None,
     item_zuordnungen=None,
+    skus=None,
 ) -> Pruefergebnis:
     """Prüft die Tabelle.
 
     `item_zuordnungen`: {(Plattform, Item-ID): SKU} (T-111). Ist es angegeben, blockiert eine
     Item-ID ohne Zuordnung die Übernahme („jetzt zuordnen“); ohne Angabe wird nicht geprüft.
+    `skus`: Menge der bekannten Artikelnummern. Nennt eine Zeile eine SKU, gilt sie als Zuordnung
+    der Item-ID (ohne Item-ID: die SKU dient als Item-ID); die Zuordnung wird erst bei der
+    Übernahme angelegt (werte["zuordnung_anlegen"]). Eine unbekannte SKU oder ein Widerspruch zu
+    einer vorhandenen Zuordnung blockiert die Zeile.
     """
     erg = Pruefergebnis()
     if not tabelle:
@@ -133,18 +154,26 @@ def pruefe_ads_tabelle(
                 melde(feld, "", "Pflichtfeld ist leer.", FEHLER, "pflichtfeld")
             else:
                 werte[feld] = wert
-        for feld in ("konto", "item_id"):
+        for feld in ("konto", "item_id", "sku"):
             werte[feld] = _text(hole(feld))
+        if werte["sku"] and not werte["item_id"]:
+            werte["item_id"] = werte[
+                "sku"
+            ]  # ohne Plattform-ID dient die SKU als Kennung
 
         datum_roh = hole("datum")
         if _text(datum_roh) == "":
             melde("datum", "", "Pflichtfeld ist leer.", FEHLER, "pflichtfeld")
         else:
             try:
-                g = parse_datum(datum_roh)
-                werte["datum"] = g.wert
-                for w in g.warnungen:
-                    melde("datum", datum_roh, w, WARNUNG, "typ")
+                monat = monat_als_datum(datum_roh)
+                if monat is not None:  # Monatsangabe: Kostendatum ist der 1. des Monats
+                    werte["datum"] = monat
+                else:
+                    g = parse_datum(datum_roh)
+                    werte["datum"] = g.wert
+                    for w in g.warnungen:
+                        melde("datum", datum_roh, w, WARNUNG, "typ")
             except FormatFehler as exc:
                 melde(
                     "datum", datum_roh, f"Erwartet wird ein Datum: {exc}", FEHLER, "typ"
@@ -225,18 +254,43 @@ def pruefe_ads_tabelle(
                 )
 
         item = werte.get("item_id")
+        sku = werte.get("sku")
+        sku_ok = bool(sku) and (skus is None or sku in skus)
+        if sku and not sku_ok:
+            melde(
+                "sku",
+                sku,
+                "SKU ist keinem Artikel der Stammdaten zugeordnet.",
+                FEHLER,
+                "stammdaten",
+            )
         if item_zuordnungen is not None and item and werte.get("plattform"):
-            sku = item_zuordnungen.get((werte["plattform"], item))
-            if sku is None:
-                melde(
-                    "item_id",
-                    item,
-                    "Item-/Produkt-ID ist keiner SKU zugeordnet; jetzt zuordnen möglich.",
-                    FEHLER,
-                    "stammdaten",
-                )
+            vorhanden = item_zuordnungen.get((werte["plattform"], item))
+            if sku_ok:
+                if vorhanden is None:
+                    werte["artikel"] = sku
+                    werte["zuordnung_anlegen"] = True
+                elif vorhanden != sku:
+                    melde(
+                        "sku",
+                        sku,
+                        f"Widerspruch: {werte['plattform']} {item} ist schon {vorhanden} zugeordnet.",
+                        FEHLER,
+                        "stammdaten",
+                    )
+                else:
+                    werte["artikel"] = vorhanden
+            elif vorhanden is None:
+                if not sku:
+                    melde(
+                        "item_id",
+                        item,
+                        "Item-/Produkt-ID ist keiner SKU zugeordnet; jetzt zuordnen möglich.",
+                        FEHLER,
+                        "stammdaten",
+                    )
             else:
-                werte["artikel"] = sku
+                werte["artikel"] = vorhanden
         if not any(m.schwere == FEHLER for m in meld):
             schluessel = tuple(werte.get(f) for f in SCHLUESSEL_FELDER)
             if schluessel in gesehen:
