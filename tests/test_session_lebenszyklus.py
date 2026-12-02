@@ -29,7 +29,7 @@ def test_session_id_wechselt_beim_login(nutzer: None) -> None:
     sitzung = c.session
     sitzung["x"] = 1  # Session vor dem Login (z. B. Login-Seite besucht)
     sitzung.save()
-    vorher = sitzung.session_key
+    vorher = str(sitzung.session_key)
     c.cookies[COOKIE] = vorher
     _anmelden(c)
     assert c.cookies[COOKIE].value != vorher
