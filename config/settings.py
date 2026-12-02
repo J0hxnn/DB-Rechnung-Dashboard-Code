@@ -198,8 +198,9 @@ AXES_LOCKOUT_PARAMETERS = ["username", "ip_address"]
 AXES_RESET_ON_SUCCESS = True
 # T-033: gesperrt sieht aus wie falsches Passwort (gleiche Seite, gleicher Statuscode).
 AXES_LOCKOUT_CALLABLE = "apps.accounts.lockout.gesperrt_wie_falsches_passwort"
-# Hinter Caddy (ein Proxy): Client-IP aus dem letzten X-Forwarded-For-Eintrag (siehe clientip.py).
-AXES_CLIENT_IP_CALLABLE = "apps.accounts.clientip.client_ip"
+# Client-IP für die IP-Sperre: axes liest REMOTE_ADDR. Hinter Caddy setzt config.middleware.
+# ClientIpMiddleware (nur settings_prod) REMOTE_ADDR aus X-Forwarded-For, aber nur für Verbindungen
+# aus TRUSTED_PROXIES; ein gefälschter Header von anderen Adressen ändert die gesperrte IP nie.
 
 # Datenimport (T-059)
 # Uploads liegen außerhalb jedes Web-Verzeichnisses (kein MEDIA_ROOT, kein static).

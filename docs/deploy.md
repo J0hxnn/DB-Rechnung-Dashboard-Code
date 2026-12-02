@@ -29,6 +29,16 @@ Ohne Vorkehrung sieht Django nur die Adresse des Caddy; IP-Sperre (T-032) und Si
 
 Betreibers Caddy überschreibt `X-Forwarded-For` von Clients, solange er keinem vorgelagerten Proxy vertraut (Standard). Läge ein CDN davor, müsste das mit Betreiber geklärt werden.
 
+## Nutzer und Passwörter (Admin, ohne Mail) (T-135)
+Es gibt keinen Mailversand und keine Selbstbedienung: Nutzer und Passwörter verwaltet ein Admin in der Django-Admin (`/admin/`, Anmeldung wie jede andere über `/login/`).
+
+1. **Ersten Admin anlegen** (einmalig, auf dem Server im Web-Container): `docker compose -f compose.prod.yml exec web python manage.py createsuperuser`. Benutzername frei wählen (kein E-Mail-Pflichtfeld nötig), Passwort mindestens 15 Zeichen.
+2. **Nutzer anlegen:** `/admin/` → Nutzer → „Nutzer hinzufügen“: Benutzername und Startpasswort. Der Nutzer muss das Passwort bei der ersten Anmeldung ändern. Die Häkchen „Mitarbeiterstatus“ und „Superuser“ nur für Admins setzen; normale Nutzer kommen nicht in die Admin (403).
+3. **Passwort setzen:** Nutzer öffnen → Link „Passwort“ im Feld Passwort → neues Passwort. Auch dann muss der Nutzer es bei der nächsten Anmeldung ändern. Dem Nutzer das Passwort auf sicherem Weg nennen (nicht per Mail).
+4. **Sperren und entsperren:** In der Nutzerliste Konten markieren und die Aktion „Konten sperren“ bzw. „Konten entsperren“ wählen (oder den Haken „Aktiv“ im Nutzer). Gesperrte Konten können sich nicht anmelden, laufende Sitzungen enden sofort. Das eigene Konto sperrt die Aktion nicht.
+5. **Sperre nach Fehlversuchen aufheben:** Nach zu vielen Fehlversuchen sperrt die Anmeldung das Konto bzw. die IP (T-032). Aktion „Sperre nach Fehlversuchen aufheben“ in der Nutzerliste (die Spalte „Gesperrt (Fehlversuche)“ zeigt es an) oder auf dem Server `manage.py axes_reset_username <name>`. Sie löst sich nach 30 Minuten auch von selbst.
+6. **Passwort vergessen:** Die Seite „Passwort vergessen?“ auf der Anmeldeseite sagt nur: an den Admin wenden. Der Admin setzt ein neues Passwort (Schritt 3).
+
 ## `.env` und Ordner
 `/home/johann/projekte/controlling` enthält `compose.prod.yml`, `scripts/`, `deploy/` (Klon oder Kopie des Code-Repos) und die `.env` (Vorlage `.env.prod.example`, nie im Repo). `deploy.sh` und `rollback.sh` arbeiten in diesem Ordner (`DEPLOY_DIR` überschreibt ihn).
 

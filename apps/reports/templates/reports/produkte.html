@@ -19,7 +19,8 @@
       <input type="hidden" name="sort" value="{{ sortierung }}">
       <input type="hidden" name="richtung" value="{% if absteigend %}ab{% else %}auf{% endif %}">
       <button class="knopf" type="submit">Anzeigen</button>
-      {% if periode %}<a class="knopf" href="{% url 'produkte_xlsx' %}?periode={{ periode }}{% if kanal %}&amp;kanal={{ kanal.pk }}{% endif %}&amp;sort={{ sortierung }}&amp;richtung={% if absteigend %}ab{% else %}auf{% endif %}">Excel herunterladen</a>{% endif %}
+      {% if periode %}<a href="{% url 'schluesselvergleich' %}?periode={{ periode }}{% if kanal %}&amp;kanal={{ kanal.pk }}{% endif %}">Schlüsselvergleich</a>
+      <a class="knopf" href="{% url 'produkte_xlsx' %}?periode={{ periode }}{% if kanal %}&amp;kanal={{ kanal.pk }}{% endif %}&amp;sort={{ sortierung }}&amp;richtung={% if absteigend %}ab{% else %}auf{% endif %}">Excel herunterladen</a>{% endif %}
     </form>
   </div>
   {% if not periode %}<p class="leer">Noch keine Periode mit Daten.</p>{% endif %}

@@ -24,7 +24,6 @@ class KontenAnlegenTest(TestCase):
             "/register/",
             "/registrieren/",
             "/signup/",
-            "/passwort-vergessen/",
             "/password_reset/",
         ]:
             self.assertEqual(self.client.get(pfad).status_code, 404, pfad)

@@ -7,12 +7,11 @@ FALSCH = "voellig-falsches-passwort"
 RICHTIG = "das-richtige-lange-passwort-1"
 
 
-def versuch(client, name, passwort, ip="203.0.113.7"):
+def versuch(client, name, passwort, ip="203.0.113.7", **extra):
+    """Anmeldeversuch von `ip` (REMOTE_ADDR); die echte Client-IP setzt in Produktion die
+    ClientIpMiddleware, hier kommt sie direkt an."""
     return client.post(
-        "/login/",
-        {"username": name, "password": passwort},
-        headers={"x-forwarded-for": ip},
-        REMOTE_ADDR="10.0.0.1",  # Adresse des Proxys
+        "/login/", {"username": name, "password": passwort}, REMOTE_ADDR=ip, **extra
     )
 
 
@@ -70,31 +69,6 @@ class BruteForceTest(TestCase):
         self.assertTrue(
             eingeloggt(versuch(self.client, "dachs.m3", RICHTIG, ip="198.51.100.9"))
         )
-
-    def test_gefaelschter_erster_xff_eintrag_umgeht_ip_sperre_nicht(self):
-        # Angreifer schickt wechselnde erste Eintraege; Caddy haengt die echte IP an.
-        for i in range(LIMIT):
-            self.client.post(
-                "/login/",
-                {"username": f"x{i}", "password": FALSCH},
-                headers={"x-forwarded-for": f"1.2.3.{i}, 203.0.113.7"},
-                REMOTE_ADDR="10.0.0.1",
-            )
-        self.assertFalse(
-            eingeloggt(versuch(self.client, "dachs.m3", RICHTIG, ip="203.0.113.7"))
-        )
-
-    def test_ohne_xff_zaehlt_remote_addr(self):
-        from django.test import RequestFactory
-
-        from apps.accounts.clientip import client_ip
-
-        r = RequestFactory().post("/login/", REMOTE_ADDR="192.0.2.5")
-        self.assertEqual(client_ip(r), "192.0.2.5")
-        r = RequestFactory().post(
-            "/login/", headers={"x-forwarded-for": "kein-ip"}, REMOTE_ADDR="192.0.2.5"
-        )
-        self.assertEqual(client_ip(r), "192.0.2.5")
 
     def test_entsperren_per_befehl(self):
         for _ in range(LIMIT):
