@@ -43,6 +43,7 @@ jobs:
       - run: scripts/check_calc_no_django.sh
       - run: scripts/check_no_data_files.sh
       - run: scripts/check_no_unsafe_output.sh
+      - run: scripts/check_sql.sh
   secrets:
     runs-on: ubuntu-latest
     steps:
