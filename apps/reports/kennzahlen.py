@@ -102,7 +102,7 @@ def vorperiode(periode: Periode, monate: int) -> Periode | None:
     return Periode.objects.filter(jahr=index // 12, monat=index % 12 + 1).first()
 
 
-def _werte(periode: Periode | None) -> dict[str, Ergebnis] | None:
+def werte_der_periode(periode: Periode | None) -> dict[str, Ergebnis] | None:
     if periode is None:
         return None
     s = summen(periode)
@@ -110,9 +110,9 @@ def _werte(periode: Periode | None) -> dict[str, Ergebnis] | None:
 
 
 def kennzahlen_der_periode(periode: Periode) -> list[KennzahlAnzeige]:
-    jetzt = _werte(periode)
-    vm = _werte(vorperiode(periode, 1))
-    vj = _werte(vorperiode(periode, 12))
+    jetzt = werte_der_periode(periode)
+    vm = werte_der_periode(vorperiode(periode, 1))
+    vj = werte_der_periode(vorperiode(periode, 12))
     assert jetzt is not None
     out = []
     for k in KENNZAHLEN:
