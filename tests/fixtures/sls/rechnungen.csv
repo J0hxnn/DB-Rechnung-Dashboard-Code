@@ -1,0 +1,5 @@
+Historydatum;Belegnummer;Auftragsnummer;Länderbezeichnung;Versandart;Gewicht;Paketnummer;URL zur Sendungsverfolgung;Anz. Art.;Pick;Pack;Pack weitere Art.;Versandpreis;Gesamt
+01.03.2026;2600000001;A-1;Deutschland;Standard;0.450;PK001;https://example.invalid/t/PK001;1;0.60;0.50;0.00;4.39;5.49
+02.03.2026;2600000002;A-2;Österreich;Standard;1.200;PK002;https://example.invalid/t/PK002;3;0.60;0.50;0.64;6.90;8.64
+03.03.2026;2600000003;A-3;Deutschland;Express;0.100;PK003;;1;0.60;0.50;0.00;5.90;7.00
+46085;2600000004;A-4;Frankreich;Standard;2.050;PK004;;2;0.60;0.50;0.32;8.10;9.52

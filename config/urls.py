@@ -44,4 +44,5 @@ urlpatterns = [
     path("", include("apps.imports.perioden_urls")),
     path("pflege/", include("apps.pflege.urls")),
     path("ads/", include("apps.ads.urls")),
+    path("sls/", include("apps.sls.urls")),
 ]
