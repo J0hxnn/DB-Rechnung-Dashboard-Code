@@ -155,3 +155,95 @@ class ModelleTest(TestCase):
         )
         with self.assertRaises(ProtectedError):
             self.kanal.delete()
+
+
+class ImportProtokollTest(TestCase):
+    """Erweiterung für W4 (T-061 bis T-068): Protokollfelder und Staging."""
+
+    def setUp(self):
+        from apps.imports.models import Import, Kanal, Periode
+
+        self.periode = Periode.objects.create(
+            jahr=2026, monat=11, beginn=date(2026, 11, 1), ende=date(2026, 11, 30)
+        )
+        self.kanal = Kanal.objects.create(name="TB.One")
+        self.imp = Import.objects.create(
+            periode=self.periode, kanal=self.kanal, quelle="synthetisch.csv"
+        )
+
+    def test_import_startet_in_vorschau_ohne_zaehler(self):
+        from apps.imports.models import Import
+
+        self.assertEqual(self.imp.status, Import.Status.VORSCHAU)
+        self.assertEqual(
+            (self.imp.zeilen_ok, self.imp.zeilen_warnung, self.imp.zeilen_fehler),
+            (0, 0, 0),
+        )
+        self.assertIsNone(self.imp.nutzer)
+        self.assertIsNone(self.imp.uebernommen_am)
+        self.assertIsNone(self.imp.zurueckgenommen_am)
+
+    def test_status_werte(self):
+        from apps.imports.models import Import
+
+        self.assertEqual(
+            [s.value for s in Import.Status],
+            ["vorschau", "uebernommen", "zurueckgenommen"],
+        )
+
+    def test_protokollfelder_speichern(self):
+        from django.contrib.auth import get_user_model
+
+        user = get_user_model().objects.create_user("u1", password="x")
+        self.imp.nutzer = user
+        self.imp.datei_name = "umsatz.csv"
+        self.imp.datei_hash = "a" * 64
+        self.imp.datei_pfad = "data/imports/umsatz.csv"
+        self.imp.vorlage = "tbone-umsatz"
+        self.imp.kontrollsummen = {"summe_netto": "1234.50", "summe_kosten": "10.00"}
+        self.imp.save()
+        self.imp.refresh_from_db()
+        self.assertEqual(self.imp.nutzer, user)
+        self.assertEqual(self.imp.kontrollsummen["summe_netto"], "1234.50")
+
+    def test_datei_hash_ist_indiziert(self):
+        from apps.imports.models import Import
+
+        self.assertTrue(Import._meta.get_field("datei_hash").db_index)
+
+    def test_importzeile_staging(self):
+        from apps.imports.models import Importzeile
+
+        z = Importzeile.objects.create(
+            import_lauf=self.imp,
+            zeile_nr=1,
+            rohwerte={"betrag": "19.99", "bestellnummer": "B-1"},
+            status=Importzeile.Status.WARNUNG,
+            meldungen=["Steuersatz fehlt, 19 % angenommen"],
+        )
+        z.refresh_from_db()
+        self.assertEqual(z.rohwerte["betrag"], "19.99")
+        self.assertEqual(z.status, "warnung")
+
+    def test_importzeile_status_werte(self):
+        from apps.imports.models import Importzeile
+
+        self.assertEqual(
+            [s.value for s in Importzeile.Status], ["ok", "warnung", "fehler"]
+        )
+
+    def test_importzeile_nr_je_import_eindeutig(self):
+        from django.db import IntegrityError, transaction
+
+        from apps.imports.models import Importzeile
+
+        Importzeile.objects.create(import_lauf=self.imp, zeile_nr=1, rohwerte={})
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Importzeile.objects.create(import_lauf=self.imp, zeile_nr=1, rohwerte={})
+
+    def test_datenzeile_hat_position_und_schluesselindex(self):
+        from apps.imports.models import Datenzeile
+
+        self.assertEqual(Datenzeile._meta.get_field("position").default, "")
+        namen = [tuple(i.fields) for i in Datenzeile._meta.indexes]
+        self.assertIn(("kanal", "bestellnummer", "position"), namen)
