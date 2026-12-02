@@ -8,7 +8,14 @@ sie stammt (Rücknahme und Nachvollziehbarkeit wie bei Datenzeile).
 
 from django.db import models
 
-from apps.imports.models import GELD_NACHKOMMA, GELD_STELLEN, Import
+from apps.imports.models import (
+    GELD_NACHKOMMA,
+    GELD_STELLEN,
+    Artikel,
+    Artikelgruppe,
+    Import,
+    Kanal,
+)
 
 
 class AdsKostensatz(models.Model):
@@ -57,3 +64,73 @@ class AdsKostensatz(models.Model):
 
     def __str__(self) -> str:
         return f"{self.datum} {self.plattform}/{self.kampagne}: {self.kosten_netto}"
+
+
+class Kampagnenzuordnung(models.Model):
+    """Ordnet eine Kampagne einem Kostentopf zu (T-112), gültig ab einem Datum.
+
+    Kosten ohne Produkt-ID landen im Topf der Kampagne: ein Kanal, eine Produktgruppe
+    oder ein einzelnes Produkt. Genau einer der drei Verweise ist gesetzt
+    (CheckConstraint), und je Kampagne und Gültig-ab-Datum gibt es genau eine Zeile;
+    für ein Datum gilt die Zeile mit dem jüngsten `gueltig_ab` bis einschließlich
+    diesem Datum (siehe `apps.ads.zuordnung.topf_fuer`). Änderungen stehen im
+    Änderungsprotokoll (Eintrag in PROTOKOLLIERTE_MODELLE).
+    """
+
+    plattform = models.CharField(max_length=50)
+    konto = models.CharField(max_length=100)
+    kampagne = models.CharField(max_length=255)
+    gueltig_ab = models.DateField()
+    kanal = models.ForeignKey(
+        Kanal, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    artikelgruppe = models.ForeignKey(
+        Artikelgruppe,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    artikel = models.ForeignKey(
+        Artikel, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ("plattform", "konto", "kampagne", "gueltig_ab")
+        verbose_name = "Kampagnenzuordnung"
+        verbose_name_plural = "Kampagnenzuordnungen"
+        constraints = (
+            models.UniqueConstraint(
+                fields=["plattform", "konto", "kampagne", "gueltig_ab"],
+                name="kampagnenzuordnung_eindeutig",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        kanal__isnull=False,
+                        artikelgruppe__isnull=True,
+                        artikel__isnull=True,
+                    )
+                    | models.Q(
+                        kanal__isnull=True,
+                        artikelgruppe__isnull=False,
+                        artikel__isnull=True,
+                    )
+                    | models.Q(
+                        kanal__isnull=True,
+                        artikelgruppe__isnull=True,
+                        artikel__isnull=False,
+                    )
+                ),
+                name="kampagnenzuordnung_genau_ein_topf",
+            ),
+        )
+
+    @property
+    def topf(self) -> Kanal | Artikelgruppe | Artikel:
+        topf = self.kanal or self.artikelgruppe or self.artikel
+        assert topf is not None  # durch die CheckConstraint gesichert
+        return topf
+
+    def __str__(self) -> str:
+        return f"{self.plattform}/{self.kampagne} ab {self.gueltig_ab} → {self.topf}"
