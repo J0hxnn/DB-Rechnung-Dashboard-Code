@@ -68,3 +68,12 @@ SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_PATH = "/"
 SESSION_COOKIE_DOMAIN = None
+
+# --- Session-Lebenszyklus (T-035) ---
+# Cookie und serverseitige Session laufen nach 30 Minuten ohne Anfrage ab (gleitend);
+# die 10-Stunden-Obergrenze erzwingt SessionLifetimeMiddleware.
+SESSION_COOKIE_AGE = 30 * 60
+SESSION_SAVE_EVERY_REQUEST = True
+SESSION_ENGINE = "django.contrib.sessions.backends.db"
+_i = MIDDLEWARE.index("django.contrib.auth.middleware.AuthenticationMiddleware")
+MIDDLEWARE.insert(_i + 1, "config.middleware.SessionLifetimeMiddleware")

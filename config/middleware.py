@@ -1,8 +1,10 @@
 """Echte Client-IP hinter dem Caddy-Proxy (T-039)."""
 
+import time
 from collections.abc import Callable
 
 from django.conf import settings
+from django.contrib.auth import logout
 from django.http import HttpRequest, HttpResponse
 
 
@@ -35,3 +37,31 @@ class NoStoreMiddleware:
         response = self.get_response(request)
         response.headers["Cache-Control"] = "no-store"
         return response
+
+
+INAKTIVITAET_SEKUNDEN = 30 * 60
+MAX_DAUER_SEKUNDEN = 10 * 60 * 60
+
+
+class SessionLifetimeMiddleware:
+    """Serverseitige Zeitlimits (T-035): 30 Minuten Inaktivität, spätestens 10 Stunden
+    nach dem Login. Läuft nach der AuthenticationMiddleware. Der Anmeldezeitpunkt wird bei
+    der ersten Anfrage einer angemeldeten Session festgehalten (Django erneuert die
+    Session-ID beim Login selbst)."""
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        if request.user.is_authenticated:
+            jetzt = time.time()
+            login_at = request.session.setdefault("login_at", jetzt)
+            zuletzt = request.session.get("letzte_aktivitaet", login_at)
+            if (
+                jetzt - float(login_at) > MAX_DAUER_SEKUNDEN
+                or jetzt - float(zuletzt) > INAKTIVITAET_SEKUNDEN
+            ):
+                logout(request)  # leert die Session serverseitig
+            else:
+                request.session["letzte_aktivitaet"] = jetzt
+        return self.get_response(request)
