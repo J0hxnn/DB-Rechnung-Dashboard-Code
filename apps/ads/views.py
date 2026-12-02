@@ -25,6 +25,8 @@ def hochladen(request):
                 request.user,
                 form.cleaned_data["kosten_basis"],
                 form.steuersatz(),
+                vorlage=form.cleaned_data["vorlage"],
+                monat=form.monat_tag(),
             )
         except services.ImportFehler as exc:
             form.add_error(None, str(exc))

@@ -185,11 +185,13 @@ def _fuelle_vorschau(imp, tabelle, zuordnung, standard_basis=None):
     return erg
 
 
-def schreibe_vorschau(imp, tabelle, erg, kontrollsummen):
+def schreibe_vorschau(imp, tabelle, erg, kontrollsummen, zeilennummern=None):
     """Schreibt Prüfergebnis und Kontrollsummen als Staging-Zeilen des Imports.
 
     Gemeinsam für alle Importarten (Bestellungen, Ads, ...): `erg` ist ein
-    Pruefergebnis, `kontrollsummen` ein Dict mit Beträgen als Strings.
+    Pruefergebnis, `kontrollsummen` ein Dict mit Beträgen als Strings. `zeilennummern`
+    (optional): Zeile in der Datei je Zeile von `tabelle`, wenn eine Vorlage Zeilen entfernt
+    hat. Meldungen für die ganze Datei (zeile None) stehen als Zeile 0 oben in der Vorschau.
     """
     imp.vorschau_zeilen.all().delete()
     kopf = [str(k).strip() for k in tabelle[0]] if tabelle else []
@@ -198,7 +200,9 @@ def schreibe_vorschau(imp, tabelle, erg, kontrollsummen):
         for z in erg.zeilen:
             leer = z["status"] == "leer"
             status = {"leer": WARNUNG}.get(z["status"], z["status"])
-            roh = tabelle[z["zeile"] - 1]
+            roh = tabelle[
+                zeilennummern.index(z["zeile"]) if zeilennummern else z["zeile"] - 1
+            ]
             zellen = {k: _als_text(v) for k, v in zip(kopf, roh, strict=False)}
             werte = {k: _als_text(v) for k, v in z["werte"].items()}
             meld = (
@@ -223,6 +227,21 @@ def schreibe_vorschau(imp, tabelle, erg, kontrollsummen):
                     rohwerte={"zellen": zellen, "werte": werte, "leer": leer},
                     status=status,
                     meldungen=meld,
+                )
+            )
+        dateimeldungen = [m for m in erg.meldungen if m.zeile is None]
+        if dateimeldungen:
+            zeilen.append(
+                Importzeile(
+                    import_lauf=imp,
+                    zeile_nr=0,
+                    rohwerte={"zellen": {}, "werte": {}, "leer": True, "datei": True},
+                    status=(
+                        Importzeile.Status.FEHLER
+                        if any(m.schwere == FEHLER for m in dateimeldungen)
+                        else Importzeile.Status.WARNUNG
+                    ),
+                    meldungen=[_meldung_dict(m) for m in dateimeldungen],
                 )
             )
     else:

@@ -23,6 +23,7 @@ from apps.imports.uploads import pruefe_upload, speichere_upload
 
 from .itemzuordnung import OffenesItem, zuordnungen_dict
 from .models import AdsKostensatz
+from .periodenregel import dateiwarnungen
 from .periodisierung import (
     abgeschlossene_monate,
     pruefe_tage_offen,
@@ -30,6 +31,7 @@ from .periodisierung import (
 )
 from .pruefung import kontrollsummen_ads, pruefe_ads_tabelle
 from .spalten import schlage_ads_zuordnung_vor
+from .vorlagen import VORLAGEN, erkenne_vorlage
 
 NULL = Decimal(0)
 SUMMEN = ("summe_kosten", "summe_kosten_datei", "summe_klicks", "summe_impressionen")
@@ -56,6 +58,62 @@ def _gueltige_werte(erg):
     ]
 
 
+def _vorlage_waehlen(tabelle, schluessel):
+    """„auto“: Vorlage erkennen; „generisch“ oder leer: keine; sonst der Schlüssel."""
+    if schluessel in (None, "", "generisch"):
+        return None
+    if schluessel == "auto":
+        return erkenne_vorlage(tabelle)
+    if schluessel not in VORLAGEN:
+        raise ImportFehler(f"Die Vorlage „{schluessel}“ gibt es nicht.")
+    return VORLAGEN[schluessel]
+
+
+def _vorbereiten(tabelle, vorlage, monat):
+    """Wendet die Vorlage an: (Tabelle im generischen Format, info)."""
+    if vorlage is None:
+        return tabelle, {}
+    if monat is None:
+        raise ImportFehler(
+            f"Für die Vorlage „{vorlage.name}“ wird der Kalendermonat gebraucht."
+        )
+    return vorlage.normalisiere(tabelle, monat)
+
+
+def _warnungen(dateiname, monat, info):
+    """Warnungen für die ganze Datei: Dateiname vs. Kalendermonat, von der Vorlage ignorierte Zeilen."""
+    texte = dateiwarnungen(dateiname, monat)
+    if info.get("zeilen_leer"):
+        texte.append(f"{info['zeilen_leer']} Leerzeilen ignoriert.")
+    if info.get("zeilen_ohne_kosten"):
+        texte.append(f"{info['zeilen_ohne_kosten']} Zeilen ohne Kosten ignoriert.")
+    return texte
+
+
+def _pruefe_datei(tabelle, z, dateiname, zuordnungen=None):
+    """Gemeinsamer Weg für Vorschau, Neuprüfung und Abstimmung: Vorlage, Prüfung, Kontrollsummen.
+
+    `z` ist Import.zuordnung; Rückgabe (tabelle im generischen Format, Prüfergebnis, info).
+    """
+    monat = dt.date.fromisoformat(z["monat"]) if z.get("monat") else None
+    vorlage = VORLAGEN.get(z.get("vorlage") or "")
+    tabelle, info = _vorbereiten(tabelle, vorlage, monat)
+    kopf = [str(k).strip() for k in tabelle[0]] if tabelle else []
+    felder = z.get("felder") or schlage_ads_zuordnung_vor(kopf)
+    steuersatz = Decimal(z["steuersatz"]) if z.get("steuersatz") else None
+    erg = pruefe_ads_tabelle(
+        tabelle,
+        felder,
+        z.get("basis") or None,
+        steuersatz,
+        zuordnungen,
+        monat=monat,
+        dateiwarnungen=_warnungen(dateiname, monat, info),
+        zeilennummern=info.get("zeilennummern"),
+    )
+    return tabelle, felder, erg, info
+
+
 @services._als_importfehler
 @transaction.atomic
 def starte_ads_import(
@@ -67,26 +125,49 @@ def starte_ads_import(
     steuersatz=None,
     zuordnung=None,
     quelle="",
+    *,
+    vorlage="auto",
+    monat=None,
 ):
-    """Stufe 1 für Ads-Berichte: speichern, prüfen, Vorschau. Keine Produktivdaten."""
+    """Stufe 1 für Ads-Berichte: speichern, prüfen, Vorschau. Keine Produktivdaten.
+
+    `monat`: erster Tag des angegebenen Kalendermonats (T-128). `vorlage`: „auto“ erkennt die
+    Vorlage an der Tabelle, „generisch“ liest das generische Format, sonst der Schlüssel aus
+    `apps.ads.vorlagen.VORLAGEN`.
+    """
     geprueft = pruefe_upload(datei, dateiname)
     hash_ = services.datei_hash(datei)
     pfad = speichere_upload(datei, geprueft.art)
-    tabelle = services.lese_tabelle(pfad, geprueft.art)
-    kopf = [str(k).strip() for k in tabelle[0]] if tabelle else []
-    felder = zuordnung if zuordnung is not None else schlage_ads_zuordnung_vor(kopf)
-    erg = pruefe_ads_tabelle(
-        tabelle, felder, kosten_basis, steuersatz, zuordnungen_dict()
-    )
-    gueltig = _gueltige_werte(erg)
-    # T-116: Kosten in abgeschlossenen Monaten nimmt die Plattform nicht mehr an.
-    tage = [z["werte"]["datum"] for z in erg.zeilen if "datum" in z["werte"]]
     try:
-        pruefe_tage_offen(tage)
+        roh = services.lese_tabelle(pfad, geprueft.art)
+        gewaehlt = _vorlage_waehlen(roh, vorlage)
+        z = {
+            "art": "ads",
+            "vorlage": gewaehlt.schluessel if gewaehlt else "",
+            "monat": monat.isoformat() if monat else "",
+            "felder": zuordnung or {},
+            "basis": kosten_basis or "",
+            "steuersatz": str(steuersatz) if steuersatz is not None else "",
+        }
+        tabelle, felder, erg, info = _pruefe_datei(
+            roh, z, dateiname, zuordnungen_dict()
+        )
+        z["felder"] = felder
+        gueltig = _gueltige_werte(erg)
+        # T-116: Kosten in abgeschlossenen Monaten nimmt die Plattform nicht mehr an.
+        pruefe_tage_offen(
+            [
+                zeile["werte"]["datum"]
+                for zeile in erg.zeilen
+                if "datum" in zeile["werte"]
+            ]
+        )
     except ImportFehler:
         Path(pfad).unlink(missing_ok=True)
         raise
-    anker_tag = max((w["datum"] for w in gueltig), default=timezone.localdate())
+    anker_tag = max(
+        (w["datum"] for w in gueltig), default=monat or timezone.localdate()
+    )
     imp = Import.objects.create(
         periode=periode_fuer(anker_tag),
         kanal=kanal,
@@ -96,14 +177,16 @@ def starte_ads_import(
         datei_hash=hash_,
         datei_pfad=str(pfad),
         status=Import.Status.VORSCHAU,
-        zuordnung={
-            "art": "ads",
-            "felder": felder,
-            "basis": kosten_basis or "",
-            "steuersatz": str(steuersatz) if steuersatz is not None else "",
-        },
+        vorlage=gewaehlt.name if gewaehlt else "",
+        zuordnung=z,
     )
-    services.schreibe_vorschau(imp, tabelle, erg, kontrollsummen_ads(gueltig))
+    services.schreibe_vorschau(
+        imp,
+        tabelle,
+        erg,
+        kontrollsummen_ads(gueltig, info),
+        zeilennummern=info.get("zeilennummern"),
+    )
     return imp
 
 
@@ -195,12 +278,8 @@ def stimme_ab_ads(imp):
     """Kontrollsummen abstimmen: gespeichert, neu aus der Quelldatei, aus den Kostensätzen."""
     art = "xlsx" if imp.datei_pfad.endswith(".xlsx") else "csv"
     tabelle = services.lese_tabelle(imp.datei_pfad, art)
-    z = imp.zuordnung or {}
-    steuersatz = Decimal(z["steuersatz"]) if z.get("steuersatz") else None
-    erg = pruefe_ads_tabelle(
-        tabelle, z.get("felder") or {}, z.get("basis") or None, steuersatz
-    )
-    aus_datei = kontrollsummen_ads(_gueltige_werte(erg))
+    _, _, erg, info = _pruefe_datei(tabelle, imp.zuordnung or {}, imp.datei_name)
+    aus_datei = kontrollsummen_ads(_gueltige_werte(erg), info)
     abweichungen = []
     for name in SUMMEN:
         gespeichert = Decimal(str(imp.kontrollsummen.get(name, "0")))
@@ -243,17 +322,15 @@ def neu_pruefen_ads(imp):
         raise ImportFehler("Nur eine Vorschau kann neu geprüft werden.")
     art = "xlsx" if imp.datei_pfad.endswith(".xlsx") else "csv"
     tabelle = services.lese_tabelle(imp.datei_pfad, art)
-    z = imp.zuordnung or {}
-    steuersatz = Decimal(z["steuersatz"]) if z.get("steuersatz") else None
-    erg = pruefe_ads_tabelle(
-        tabelle,
-        z.get("felder") or {},
-        z.get("basis") or None,
-        steuersatz,
-        zuordnungen_dict(),
+    tabelle, _, erg, info = _pruefe_datei(
+        tabelle, imp.zuordnung or {}, imp.datei_name, zuordnungen_dict()
     )
     services.schreibe_vorschau(
-        imp, tabelle, erg, kontrollsummen_ads(_gueltige_werte(erg))
+        imp,
+        tabelle,
+        erg,
+        kontrollsummen_ads(_gueltige_werte(erg), info),
+        zeilennummern=info.get("zeilennummern"),
     )
     return erg
 

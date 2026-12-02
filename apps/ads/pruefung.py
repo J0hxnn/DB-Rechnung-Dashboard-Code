@@ -34,6 +34,15 @@ def _text(wert) -> str:
     return str(wert).strip()
 
 
+def _skus(roh) -> list[str]:
+    """Kommagetrennte SKU-Liste einer Zelle: bereinigt, ohne Doppelte, Reihenfolge bleibt."""
+    gesehen: dict[str, None] = {}
+    for teil in _text(roh).replace(";", ",").split(","):
+        if teil.strip():
+            gesehen.setdefault(teil.strip(), None)
+    return list(gesehen)
+
+
 def _ganzzahl(roh) -> int:
     """Klicks/Impressionen: ganze Zahl >= 0, auch „1.234“ (deutsch) oder 1234.0 aus Excel."""
     if isinstance(roh, bool):
@@ -65,11 +74,18 @@ def pruefe_ads_tabelle(
     kosten_basis=None,
     steuersatz: Decimal | None = None,
     item_zuordnungen=None,
+    monat=None,
+    dateiwarnungen=(),
+    zeilennummern=None,
 ) -> Pruefergebnis:
     """Prüft die Tabelle.
 
     `item_zuordnungen`: {(Plattform, Item-ID): SKU} (T-111). Ist es angegeben, blockiert eine
     Item-ID ohne Zuordnung die Übernahme („jetzt zuordnen“); ohne Angabe wird nicht geprüft.
+    `monat` (erster Tag des angegebenen Kalendermonats, T-128): Zeilen mit Datum außerhalb
+    bekommen eine Warnung. `dateiwarnungen`: Texte, die als Warnung für die ganze Datei gelten.
+    `zeilennummern`: Zeile in der Datei je Zeile der Tabelle (1-basiert), wenn eine Vorlage
+    Zeilen entfernt hat; Meldungen nennen dann die Zeile der Datei.
     """
     erg = Pruefergebnis()
     if not tabelle:
@@ -96,9 +112,12 @@ def pruefe_ads_tabelle(
     if erg.blockiert:
         return erg
     index = {f: kopf.index(sp) for f, sp in zuordnung.items() if sp in kopf}
+    for text in dateiwarnungen:
+        erg.meldungen.append(Meldung(None, "", "", text, WARNUNG, "datei"))
 
     gesehen: dict[tuple, int] = {}
-    for nr, roh in enumerate(tabelle[1:], start=2):
+    for i, roh in enumerate(tabelle[1:], start=1):
+        nr = zeilennummern[i] if zeilennummern else i + 1
         zellen = list(roh) + [None] * (len(kopf) - len(roh))
         if all(_text(z) == "" for z in zellen):
             erg.meldungen.append(
@@ -135,6 +154,9 @@ def pruefe_ads_tabelle(
                 werte[feld] = wert
         for feld in ("konto", "item_id"):
             werte[feld] = _text(hole(feld))
+        skus = _skus(hole("skus"))
+        if skus:
+            werte["skus"] = ", ".join(skus)
 
         datum_roh = hole("datum")
         if _text(datum_roh) == "":
@@ -145,6 +167,17 @@ def pruefe_ads_tabelle(
                 werte["datum"] = g.wert
                 for w in g.warnungen:
                     melde("datum", datum_roh, w, WARNUNG, "typ")
+                if monat is not None and (g.wert.year, g.wert.month) != (
+                    monat.year,
+                    monat.month,
+                ):
+                    melde(
+                        "datum",
+                        datum_roh,
+                        f"Das Datum liegt nicht im angegebenen Kalendermonat {monat:%Y-%m}.",
+                        WARNUNG,
+                        "typ",
+                    )
             except FormatFehler as exc:
                 melde(
                     "datum", datum_roh, f"Erwartet wird ein Datum: {exc}", FEHLER, "typ"
@@ -227,7 +260,9 @@ def pruefe_ads_tabelle(
         item = werte.get("item_id")
         if item_zuordnungen is not None and item and werte.get("plattform"):
             sku = item_zuordnungen.get((werte["plattform"], item))
-            if sku is None:
+            if sku is None and werte.get("skus"):
+                pass  # Item-ID gilt über die SKU-Liste der Datei als zugeordnet (Verteilung: T-127)
+            elif sku is None:
                 melde(
                     "item_id",
                     item,
@@ -263,11 +298,14 @@ def pruefe_ads_tabelle(
     return erg
 
 
-def kontrollsummen_ads(werte_liste) -> dict[str, str | int]:
+def kontrollsummen_ads(werte_liste, info=None) -> dict[str, str | int]:
     """Kontrollsummen (Beträge als Strings): Kosten netto, Kosten laut Datei, Klicks, Impressionen."""
     netto = sum((w["kosten"] for w in werte_liste), NULL)
     datei = sum((w["kosten_datei"] for w in werte_liste), NULL)
-    return {
+    ignoriert = {
+        k: int((info or {}).get(k, 0)) for k in ("zeilen_leer", "zeilen_ohne_kosten")
+    }
+    return ignoriert | {
         "summe_kosten": str(netto),
         "summe_kosten_datei": str(datei),
         "summe_klicks": sum(w["klicks"] for w in werte_liste),

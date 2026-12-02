@@ -247,6 +247,8 @@ class AbgeschlosseneMonate(Basis):
                 ),
                 "kanal": self.kanal.pk,
                 "kosten_basis": "netto",
+                "monat": "2026-10",
+                "vorlage": "generisch",
             },
         )
         self.assertEqual(r.status_code, 200)

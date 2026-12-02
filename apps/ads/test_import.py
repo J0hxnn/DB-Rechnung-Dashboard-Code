@@ -382,6 +382,8 @@ class Oberflaeche(AdsBasis):
             "datei": SimpleUploadedFile("ads.csv", BERICHT.encode()),
             "kanal": self.kanal.pk,
             "kosten_basis": "netto",
+            "monat": "2026-11",
+            "vorlage": "generisch",
             **extra,
         }
         return self.client.post(reverse("ads:hochladen"), daten)
