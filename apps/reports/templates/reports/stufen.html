@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block titel %}DB-Stufen · Controlling{% endblock %}
+{% block inhalt %}
+<section class="band" id="kopf"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Stufen</span>
+    <h1>DB1 und DB2 (nach Ads)</h1>
+    <p class="lead">Jede Stufe zeigt die Kostenarten, die sie vom Ergebnis abzieht. DB1 ist der Deckungsbeitrag der Excel, DB2 (nach Ads) ist DB1 abzüglich der Werbekosten. Jede Kostenart gehört genau einer Stufe.</p>
+  </div>
+  {% if not stufen %}
+  <p class="leer">Es sind noch keine Stufen angelegt. Mit <code>manage.py stufen_anlegen</code> werden DB1 und DB2 (nach Ads) angelegt.</p>
+  {% endif %}
+  {% for s in stufen %}
+  <div class="panel stufe">
+    <span class="marke">Stufe {{ s.reihenfolge }} · Bezug: {{ s.bezug }}</span>
+    <h2>{{ s.name }}</h2>
+    {% if s.kostenarten %}
+    <div class="huelle">
+      <table>
+        <thead><tr><th>Kostenart</th><th>Begründung</th></tr></thead>
+        <tbody>
+        {% for k in s.kostenarten %}
+          <tr><td>{{ k.name }}</td><td>{{ k.begruendung|default:"–" }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="leer">Keine Kostenarten zugeordnet.</p>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% if ohne_stufe %}
+  <div class="blockiert">
+    <p>Kostenarten ohne Stufe blockieren die Berechnung einer Periode: {{ ohne_stufe|join:", " }}.</p>
+  </div>
+  {% endif %}
+</div></section>
+{% endblock %}

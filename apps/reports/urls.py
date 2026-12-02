@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_tabelle
+from . import views, views_stufen, views_tabelle
 
 urlpatterns = [
     path("auswertung/produkte/", views.produkte, name="produkte"),
@@ -14,6 +14,7 @@ urlpatterns = [
     path("", views.startseite, name="startseite"),
     path("auswertung/ranglisten/", views.ranglisten, name="ranglisten"),
     path("auswertung/tabelle/", views_tabelle.tabelle, name="tabelle"),
+    path("auswertung/stufen/", views_stufen.stufen, name="stufen"),
     path(
         "auswertung/tabelle.xlsx", views_tabelle.tabelle_export, name="tabelle_export"
     ),
