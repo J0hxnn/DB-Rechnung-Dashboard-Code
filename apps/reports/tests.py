@@ -4,7 +4,15 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
-from apps.imports.models import Artikel, Datenzeile, Import, Kanal, Kostenart, Periode
+from apps.imports.models import (
+    Artikel,
+    Datenzeile,
+    Import,
+    Kanal,
+    Kostenart,
+    Periode,
+    Stufe,
+)
 from apps.reports.auswertung import db_je_artikel, db_je_kanal
 from calc.formeln import db as db_formel
 
@@ -24,11 +32,17 @@ def baue_daten():
     a2 = Artikel.objects.create(
         artikelnummer="A-2", bezeichnung="Kerze", einstandspreis=D("2.0000")
     )
+    stufe_var = Stufe.objects.create(
+        name="DB I", reihenfolge=1, bezugsobjekt=Stufe.Bezug.ARTIKEL
+    )
+    stufe_fix = Stufe.objects.create(
+        name="DB II", reihenfolge=2, bezugsobjekt=Stufe.Bezug.FIRMA
+    )
     var = Kostenart.objects.create(
-        name="Wareneinsatz", stufe="variabel", begruendung="fällt mit dem Artikel weg"
+        name="Wareneinsatz", stufe=stufe_var, begruendung="fällt mit dem Artikel weg"
     )
     fix = Kostenart.objects.create(
-        name="Miete", stufe="fix", begruendung="fällt mit der Firma weg"
+        name="Miete", stufe=stufe_fix, begruendung="fällt mit der Firma weg"
     )
     lauf = Import.objects.create(
         periode=periode, kanal=shop, quelle="test", status=Import.Status.UEBERNOMMEN
@@ -114,7 +128,7 @@ class RanglistenSeiteTest(TestCase):
         self.assertEqual(r.status_code, 302)
 
     def test_fehlende_stufe_blockiert_mit_meldung(self):
-        Kostenart.objects.filter(name="Wareneinsatz").update(stufe="")
+        Kostenart.objects.filter(name="Wareneinsatz").update(stufe=None)
         html = self.client.get(
             "/auswertung/ranglisten/?periode=2026-03"
         ).content.decode()
