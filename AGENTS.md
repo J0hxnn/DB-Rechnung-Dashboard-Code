@@ -24,7 +24,7 @@ Controlling-Plattform (Deckungsbeitragsrechnung) für Greenbomb. Stack: Django 6
 ## Harte Regeln
 - Geld nur als `Decimal`, nie `float`. Abnahme: centgenau wie die Excel.
 - Keine echten Daten im Repo (auch nicht in Fixtures, Tests, Logs). `data/` und `.env` sind ignoriert.
-- Migration im selben Commit wie die Modelländerung.
+- Migration im selben Commit wie die Modelländerung. Die CI (`makemigrations --check`) macht PRs ohne Migration rot; der Deploy führt `migrate` vor dem Start der neuen Version aus (T-026).
 - Rechenlogik: Test zuerst.
 - Ein Branch und ein PR je Aufgabe (Aufgaben-ID im Branch- und PR-Titel, z. B. `t-019-...`).
 - Keine Secrets im Code; Konfiguration über Umgebungsvariablen.
