@@ -4,10 +4,8 @@
 #         scripts/rollback.sh --restore-db  Image zurück und DB aus dem letzten Dump (nach einer Migration)
 # Umgebung wie deploy.sh.
 set -eu
-
-COMPOSE_FILE="${COMPOSE_FILE:-compose.prod.yml}"
-STATE_DIR="${STATE_DIR:-.deploy}"
-dc() { docker compose -f "$COMPOSE_FILE" "$@"; }
+. "$(dirname "$0")/lib_deploy.sh"
+setze_trusted_proxies
 
 [ -f "$STATE_DIR/vorher" ] || { echo "Keine vorherige Version bekannt ($STATE_DIR/vorher)" >&2; exit 1; }
 ALT=$(cat "$STATE_DIR/vorher")
