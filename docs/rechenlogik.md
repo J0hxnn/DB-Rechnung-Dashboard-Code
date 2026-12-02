@@ -250,6 +250,18 @@ Quelle: `docs/entscheidungen.md` im Aufgaben-Repo, Stand der Rückmeldung des Ta
 | Shopify | bleibt als Kanal in den Daten, ohne Schnittstelle |
 | Referenzmonate | Januar, März, April 2026 |
 
+### Entscheidungen zu T-054 (Retouren, Rabatte, Versand, Provisionen)
+
+| Punkt | Entscheidung und Ort |
+|---|---|
+| Vollretoure | Erlös 0 €, Gebühren und Versand der Ursprungsbestellung bleiben, DB der Bestellstufe negativ (`calc/bestellung.py`, `test_vollstaendig_erstattete_bestellung_hat_null_erloes_und_negativen_db`) |
+| Rabatt | Erlösminderung vor DB I, getrennt sichtbar (`Ergebnis`, `test_rabatt_mindert_den_erloes_vor_db_und_bleibt_sichtbar`). Die Excel-Daten haben keinen Rabattposten; die Excel-Kette in `calc/vorgang.py` kennt ihn nicht |
+| Versand | Vom Kunden gezahlter Versand steht im Erlös, tatsächliche Versandkosten als Kosten, getrennt über `versand_saldo` (Annahme zur Artikelnummer 1000 siehe oben) |
+| Bemessung der Provision | Wie die Excel: vom Erlös **nach** Retoure, die Provision entfällt anteilig (`calc/vorgang.py`). Das allgemeine Bestellmodell `calc/bestellung.py` bemisst vor der Retoure; es wird für die Auswertung nicht verwendet, die Excel-Kette gilt |
+| Rückbuchung der Ware | Zurückgesandte Ware geht komplett in den Wareneinsatz zurück (wie die Excel) |
+| Ist oder Regel | Die Fähigkeit „Ist-Wert vor Regel“ gibt es (`calc/bestellung.py`). Beschluss T-099: Die Provisionsabrechnung wird importiert und je Monat und Bestellung gegen die Pauschale gehalten (`/provision/abgleich/`); **DB I rechnet weiter mit der Pauschale**, es gibt keine automatische Umstellung. Ein Monat ohne Abrechnung ist als „geschätzt“ markiert |
+| Abweichung zur Excel | Gültigkeit von Sätzen und Preisen („gültig ab“) statt rückwirkend neu rechnen; Rückversand je Kanal als Parameter mit Gültigkeit (Abschnitt 9, Punkt 10); Rundung nach Abschnitt 12 |
+
 ### Noch offen (gehen an Johann)
 
 1. Ist die Artikelnummer 1000 die vom Kunden bezahlte Versandposition? **Bis zur Antwort
