@@ -234,3 +234,179 @@ class AusgabeTest(TestCase):
                 [str(self.xlsx), "-o", str(Path(self.tmp.name) / "raus.md")]
             )
         self.assertEqual(code, 2)
+
+
+class MusterTest(TestCase):
+    """Verdichtung gleicher, nach unten gezogener Formeln (große Blätter)."""
+
+    modul: ModuleType
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.modul = lade_skript()
+
+    def test_nach_unten_gezogene_formeln_haben_dasselbe_muster(self):
+        m = self.modul._muster
+        self.assertEqual(m("=A2*2", 2), m("=A3*2", 3))
+        self.assertNotEqual(m("=A2*2", 2), m("=A2*2", 3))
+
+    def test_versatz_ist_lesbar(self):
+        self.assertEqual(self.modul._muster("=A2*B3", 2), "=A[0]*B[+1]")
+        self.assertEqual(self.modul._muster("=A1+A3", 2), "=A[-1]+A[+1]")
+
+    def test_absolute_zeilen_bleiben_stehen(self):
+        self.assertEqual(self.modul._muster("=A2*$B$1+C$4", 2), "=A[0]*$B$1+C$4")
+
+    def test_bereiche_und_andere_blaetter(self):
+        self.assertEqual(
+            self.modul._muster("=SUM(Daten!B2:B9)", 2), "=SUM(Daten!B[0]:B[+7])"
+        )
+        self.assertEqual(self.modul._muster("='Blatt X'!A5", 4), "='Blatt X'!A[+1]")
+
+    def test_funktionsnamen_mit_ziffern_werden_nicht_angefasst(self):
+        self.assertEqual(self.modul._muster("=LOG10(A2)", 2), "=LOG10(A[0])")
+
+    def test_ganze_spalten_bleiben(self):
+        self.assertEqual(self.modul._muster("=SUM(A:A)", 5), "=SUM(A:A)")
+
+    def test_spalte_aus_koordinate(self):
+        self.assertEqual(self.modul._spalte("AB12"), "AB")
+        self.assertEqual(self.modul._spalte("C3"), "C")
+
+
+class KompaktTest(TestCase):
+    modul: ModuleType
+    tmp: tempfile.TemporaryDirectory[str]
+    xlsx: Path
+    text: str
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.modul = lade_skript()
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.xlsx = Path(cls.tmp.name) / "gross.xlsx"
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        assert ws is not None
+        ws.title = "Gross"
+        for zeile in range(2, 12):
+            ws[f"A{zeile}"] = zeile * 10
+            ws[f"B{zeile}"] = f"=A{zeile}*2"
+            ws[f"C{zeile}"] = f"=ROUND(A{zeile}/3,2)"
+        ws["B7"] = 123  # harter Wert mitten in der Formelspalte
+        ws["C2"] = "=ROUND(A2/3,4)"  # abweichendes Muster in C
+        wb.save(cls.xlsx)
+        with patch.object(cls.modul, "EINZELN_MAX", 5):
+            cls.text = cls.modul.inventar(cls.xlsx)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.tmp.cleanup()
+
+    def test_formelmuster_statt_einzelzeilen(self):
+        self.assertIn("### Formelmuster je Spalte", self.text)
+        self.assertNotIn("### Zellen mit Formel", self.text)
+        self.assertEqual(self.text.count("`=A3*2`") + self.text.count("`=A2*2`"), 1)
+
+    def test_muster_zaehlt_zellen_und_zeilen(self):
+        zeile = next(z for z in self.text.splitlines() if z.startswith("| B | 9 |"))
+        self.assertIn("2–11", zeile)  # B7 ist ein harter Wert, 9 Formeln
+
+    def test_abweichendes_muster_in_derselben_spalte_bleibt_sichtbar(self):
+        abschnitt = self.text.split("### Formelmuster je Spalte")[1].split("###")[0]
+        c_zeilen = [z for z in abschnitt.splitlines() if z.startswith("| C |")]
+        self.assertEqual(len(c_zeilen), 2)
+        self.assertTrue(any("| 9 |" in z for z in c_zeilen))
+        self.assertTrue(any("`=ROUND(A2/3,4)`" in z for z in c_zeilen))
+
+    def test_harte_werte_je_spalte(self):
+        harte = self.text.split("### Harte Werte in Formelbereichen")[1].split("###")[0]
+        self.assertIn("| B | 1 | Spalte | B7=123 |", harte)
+
+    def test_rundungen_nach_muster(self):
+        runden = self.text.split("### Rundungsaufrufe")[1].split("###")[0]
+        self.assertIn("| C | 9 | ROUND |", runden)
+        self.assertIn("| C | 1 | ROUND |", runden)
+
+    def test_kleine_blaetter_bleiben_einzeln(self):
+        with patch.object(self.modul, "EINZELN_MAX", 300):
+            text = self.modul.inventar(self.xlsx)
+        self.assertIn("### Zellen mit Formel", text)
+        self.assertNotIn("### Formelmuster je Spalte", text)
+
+    def test_muster_je_spalte_wird_begrenzt(self):
+        pfad = Path(self.tmp.name) / "viele.xlsx"
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        assert ws is not None
+        for zeile in range(1, 41):
+            ws[f"A{zeile}"] = f"={zeile}+1"  # 40 verschiedene Muster in einer Spalte
+        wb.save(pfad)
+        with patch.object(self.modul, "EINZELN_MAX", 5):
+            text = self.modul.inventar(pfad)
+        self.assertIn("*25 weitere Muster*", text)
+
+
+class GemischteSpaltenTest(TestCase):
+    """Spalten, in denen nur wenige Zeilen Formeln haben und der Rest eingefroren ist."""
+
+    modul: ModuleType
+    tmp: tempfile.TemporaryDirectory[str]
+    xlsx: Path
+    text: str
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.modul = lade_skript()
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.xlsx = Path(cls.tmp.name) / "gemischt.xlsx"
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        assert ws is not None
+        for zeile in range(1, 21):
+            ws[f"A{zeile}"] = zeile  # nur Werte
+            ws[f"B{zeile}"] = zeile * 2  # eingefroren ...
+        ws["B19"], ws["B20"] = "=A19*2", "=A20*2"  # ... bis auf die letzten zwei Zeilen
+        for zeile in range(1, 21):
+            ws[f"C{zeile}"] = f"=A{zeile}+1"  # überwiegend Formeln
+        ws["C5"] = 123
+        wb.save(cls.xlsx)
+        cls.text = cls.modul.inventar(cls.xlsx)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.tmp.cleanup()
+
+    def test_spalte_mit_formeln_nur_in_den_letzten_zeilen_wird_gemeldet(self):
+        abschnitt = self.text.split("### Spalten mit gemischtem Inhalt")[1].split(
+            "###"
+        )[0]
+        self.assertIn("| B | 2 | 18 | 19–20 |", abschnitt)
+
+    def test_reine_wertespalte_und_formelspalte_werden_nicht_hier_gemeldet(self):
+        abschnitt = self.text.split("### Spalten mit gemischtem Inhalt")[1].split(
+            "###"
+        )[0]
+        self.assertNotIn("| A |", abschnitt)
+        self.assertNotIn("| C |", abschnitt)
+
+    def test_ohne_gemischte_spalten_steht_keine_da(self):
+        pfad = Path(self.tmp.name) / "sauber.xlsx"
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        assert ws is not None
+        ws["A1"], ws["A2"] = 1, 2
+        wb.save(pfad)
+        text = self.modul.inventar(pfad)
+        abschnitt = text.split("### Spalten mit gemischtem Inhalt")[1].split("###")[0]
+        self.assertIn("Keine.", abschnitt)
+
+    def test_hinweis_zu_fehlenden_werten_nennt_leere_ergebnisse(self):
+        pfad = Path(self.tmp.name) / "leer.xlsx"
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        assert ws is not None
+        ws["A1"] = '=""'
+        wb.save(pfad)
+        text = self.modul.inventar(pfad)
+        self.assertIn("leeres Ergebnis", text)
