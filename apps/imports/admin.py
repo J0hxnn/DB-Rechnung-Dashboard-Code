@@ -3,12 +3,14 @@ from typing import TYPE_CHECKING
 from django.contrib import admin
 from django.http import HttpRequest
 
-from .models import Aenderung, Artikel, Kanal, Kostenart
+from .models import Aenderung, Artikel, Kanal, Kostenart, Periodenabschluss
 
 if TYPE_CHECKING:
     _AdminBasis = admin.ModelAdmin[Aenderung]
+    _AbschlussBasis = admin.ModelAdmin[Periodenabschluss]
 else:
     _AdminBasis = admin.ModelAdmin
+    _AbschlussBasis = admin.ModelAdmin
 
 
 @admin.register(Aenderung)
@@ -39,6 +41,27 @@ class AenderungAdmin(_AdminBasis):
 
     def has_delete_permission(
         self, request: HttpRequest, obj: Aenderung | None = None
+    ) -> bool:
+        return False
+
+
+@admin.register(Periodenabschluss)
+class PeriodenabschlussAdmin(_AbschlussBasis):
+    """Abschluss und Wiederöffnen (T-069): nur lesen. Bedienung: manage.py periode_abschliessen."""
+
+    list_display = ("periode", "aktion", "zeitpunkt", "nutzer_name", "begruendung")
+    list_filter = ("aktion", "periode")
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(
+        self, request: HttpRequest, obj: Periodenabschluss | None = None
+    ) -> bool:
+        return False
+
+    def has_delete_permission(
+        self, request: HttpRequest, obj: Periodenabschluss | None = None
     ) -> bool:
         return False
 
