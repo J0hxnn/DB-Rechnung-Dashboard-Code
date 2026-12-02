@@ -236,17 +236,19 @@ def pruefe_ads_tabelle(
                     "typ",
                 )
 
-        cv = hole("conversion_wert")
-        if _text(cv) != "":
+        for feld in ("conversion_wert", "plattform_umsatz", "plattform_roas"):
+            roh_wert = hole(feld)
+            if _text(roh_wert) == "":
+                continue
             try:
-                wert, warn = betrag_aus_zelle(cv)
-                werte["conversion_wert"] = wert
+                wert, warn = betrag_aus_zelle(roh_wert)
+                werte[feld] = wert
                 for w in warn:
-                    melde("conversion_wert", cv, w, WARNUNG, "typ")
+                    melde(feld, roh_wert, w, WARNUNG, "typ")
             except FormatFehler as exc:
                 melde(
-                    "conversion_wert",
-                    cv,
+                    feld,
+                    roh_wert,
                     f"Erwartet wird eine Zahl: {exc}",
                     FEHLER,
                     "typ",
