@@ -77,6 +77,8 @@ class Statistik:
         default_factory=Counter
     )  # Kennung -> Vorgänge (nicht B2C)
     uebersprungen_retouren: int = 0  # Retouren zu übersprungenen Vorgängen
+    # (Jahr, Monat des Retourendatums) -> [Zeilen, Σ |Menge|] der übersprungenen Retouren
+    uebersprungen_retouren_je_monat: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -199,6 +201,16 @@ def ohne_unbekannte_kanaele(
             if nummern & uebersprungen_nr and not nummern & behalten_nr:
                 if statistik is not None:
                     statistik.uebersprungen_retouren += 1
+                    tag = e.tag
+                    if tag is not None:
+                        eintrag = statistik.uebersprungen_retouren_je_monat.setdefault(
+                            (tag.year, tag.month), [0, Decimal(0)]
+                        )
+                        eintrag[0] += 1
+                        try:
+                            eintrag[1] += abs(parse_betrag(e.zeile[IDX_MENGE]).wert)
+                        except FormatFehler:
+                            pass
                 continue
         ergebnis.append(e)
     return ergebnis
