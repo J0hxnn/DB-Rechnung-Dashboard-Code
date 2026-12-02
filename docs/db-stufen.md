@@ -1,7 +1,7 @@
 # DB-Stufen: Abgrenzung von DB1 und DB2 (nach Ads) (T-108)
 
 Leitlinie: **1:1 wie die Excel, einfach.** Quelle der Abgrenzung ist die Analyse der Excel
-RETOUREN_OVERVIEW (`docs/rechenlogik.md`); DB1 ist dort der Deckungsbeitrag je Artikelposition.
+DB-Excel (`docs/rechenlogik.md`); DB1 ist dort der Deckungsbeitrag je Artikelposition.
 
 ## Stufen
 

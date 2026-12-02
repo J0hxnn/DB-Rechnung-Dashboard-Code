@@ -1,6 +1,6 @@
-# Rechenlogik der Excel „RETOUREN_OVERVIEW“ (T-001)
+# Rechenlogik der Excel „DB-Excel“ (T-001)
 
-Stand: Analyse der beiden Dateien `RETOUREN_OVERVIEW (1).xlsx` und `(2).xlsx` mit
+Stand: Analyse der beiden Dateien `DB-Excel` (zwei Fassungen) mit
 `scripts/excel_inventar.py` und stichprobenfreien Summenprüfungen. Dieses Dokument enthält
 nur Logik in Klartext, keine Beträge, keine Kunden- und keine Artikelnamen. Die Rohdaten
 liegen außerhalb des Repos.

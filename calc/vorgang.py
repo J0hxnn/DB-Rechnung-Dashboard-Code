@@ -1,4 +1,4 @@
-"""Excel-Kette je Vorgangszeile (T-054, T-055, T-051), 1:1 wie die Excel RETOUREN_OVERVIEW.
+"""Excel-Kette je Vorgangszeile (T-054, T-055, T-051), 1:1 wie die Excel DB-Excel.
 
 Eine Vorgangszeile ist eine Artikelposition eines Belegs. Die Kette (docs/rechenlogik.md,
 Abschnitt 5), alles netto, ungerundet, nur Decimal:
