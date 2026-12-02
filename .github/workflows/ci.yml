@@ -68,3 +68,38 @@ jobs:
       - name: Logs bei Fehler
         if: failure()
         run: docker compose -f compose.dev.yml logs --no-color
+  compose-prod:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ci-only-pw
+      DJANGO_SECRET_KEY: ci-only-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJKLMNOPQRSTUVWXYZ
+      DJANGO_ALLOWED_HOSTS: dashboard.example.invalid
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prod-Compose bauen und starten, wartet auf Healthchecks
+        run: |
+          docker compose -f compose.prod.yml build
+          docker compose -f compose.prod.yml up -d --wait --wait-timeout 180
+      - name: migrate im Container
+        run: docker compose -f compose.prod.yml exec -T web python manage.py migrate --noinput
+      - name: Postgres veröffentlicht keinen Port, nur web auf 127.0.0.1
+        run: |
+          docker compose -f compose.prod.yml config --format json > cfg.json
+          python3 - <<'PY'
+          import json
+          c = json.load(open("cfg.json"))["services"]
+          assert set(c) == {"db", "web"}, set(c)
+          assert not c["db"].get("ports"), c["db"].get("ports")
+          assert all(p.get("host_ip") == "127.0.0.1" for p in c["web"]["ports"]), c["web"]["ports"]
+          assert all(s["restart"] == "unless-stopped" for s in c.values())
+          assert "healthcheck" in c["db"] and c["web"]["depends_on"]["db"]["condition"] == "service_healthy"
+          print("ok")
+          PY
+      - name: Antwort über den veröffentlichten Port (mit Proxy-Header)
+        run: |
+          code=$(curl --silent --show-error -o /dev/null -w "%{http_code}" -H "Host: dashboard.example.invalid" -H "X-Forwarded-Proto: https" http://127.0.0.1:8000/)
+          echo "HTTP $code"
+          test "$code" -ge 200 && test "$code" -lt 500
+      - name: Logs bei Fehler
+        if: failure()
+        run: docker compose -f compose.prod.yml logs --no-color
