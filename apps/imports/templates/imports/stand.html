@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% load zahlen %}
+{% block titel %}Stand {{ periode }} · Controlling{% endblock %}
+{% block inhalt %}
+<section class="band" id="kopf"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Gespeicherter Stand · {{ periode }}</span>
+    <h1>Stand beim Abschluss</h1>
+    <p><a href="{% url 'perioden' %}">← zurück zu den Perioden</a></p>
+  </div>
+  {% if not abschluss %}<p class="leer">Diese Periode wurde noch nie abgeschlossen.</p>{% endif %}
+</div></section>
+{% if abschluss %}
+<section class="band" id="stand"><div class="spalte"><div class="panel">
+  <p>Abgeschlossen am {{ abschluss.zeitpunkt|date:"d.m.Y H:i" }}{% if abschluss.nutzer_name %} von {{ abschluss.nutzer_name }}{% endif %}.
+    {% if offen %}Die Periode ist inzwischen wieder offen.{% endif %}
+    {{ stand.datenzeilen }} Datenzeilen aus {{ stand.importe|length }} Import{{ stand.importe|length|pluralize:"en" }}, Summe der Beträge {{ summe_betrag|euro }}.</p>
+  {% if abweichungen %}
+  <h2>Seit dem Abschluss geändert</h2>
+  <ul>{% for a in abweichungen %}<li>{{ a }}</li>{% endfor %}</ul>
+  {% else %}
+  <p>Die Neuberechnung stimmt mit dem gespeicherten Stand überein.</p>
+  {% endif %}
+</div></div></section>
+<section class="band" id="kanaele"><div class="spalte"><div class="panel">
+  <div class="huelle"><table>
+    <caption><h2>Deckungsbeitrag je Kanal (Stand)</h2></caption>
+    <thead><tr><th scope="col">Kanal</th><th scope="col">Nettoerlös</th><th scope="col">Variable Kosten</th><th scope="col">Deckungsbeitrag</th></tr></thead>
+    <tbody>{% for z in kanaele %}<tr><td>{{ z.name }}</td><td>{{ z.erloese|euro }}</td><td>{{ z.variable_kosten|euro }}</td><td>{{ z.db|euro }}</td></tr>
+    {% empty %}<tr><td colspan="4" class="leer">Keine Ergebnisse im Stand.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div></div></section>
+<section class="band" id="artikel"><div class="spalte"><div class="panel">
+  <div class="huelle"><table>
+    <caption><h2>Deckungsbeitrag je Artikel (Stand)</h2></caption>
+    <thead><tr><th scope="col">Artikel</th><th scope="col">Nettoerlös</th><th scope="col">Variable Kosten</th><th scope="col">Deckungsbeitrag</th></tr></thead>
+    <tbody>{% for z in artikel %}<tr><td>{{ z.name }}</td><td>{{ z.erloese|euro }}</td><td>{{ z.variable_kosten|euro }}</td><td>{{ z.db|euro }}</td></tr>
+    {% empty %}<tr><td colspan="4" class="leer">Keine Ergebnisse im Stand.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div></div></section>
+<section class="band" id="protokoll"><div class="spalte"><div class="panel">
+  <div class="huelle"><table>
+    <caption><h2>Protokoll</h2></caption>
+    <thead><tr><th scope="col">Zeitpunkt</th><th scope="col">Vorgang</th><th scope="col">Nutzer</th><th scope="col">Begründung</th></tr></thead>
+    <tbody>{% for p in protokoll %}<tr><td>{{ p.zeitpunkt|date:"d.m.Y H:i" }}</td><td>{{ p.get_aktion_display }}</td><td>{{ p.nutzer_name|default:"–" }}</td><td>{{ p.begruendung|default:"–" }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div></div></section>
+{% endif %}
+{% endblock %}
