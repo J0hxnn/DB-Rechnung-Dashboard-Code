@@ -15,6 +15,7 @@ from calc.formeln import NV, Ergebnis
 from calc.rundung import runde
 
 from .auswertung import Summen, summen
+from .models import PlanWert
 
 GELD = "geld"
 PROZENT = "prozent"
@@ -95,6 +96,8 @@ class KennzahlAnzeige:
     vorjahr: Ergebnis | None
     gegen_vormonat: Abweichung | None
     gegen_vorjahr: Abweichung | None
+    plan: Ergebnis | None = None  # None: kein Plan hinterlegt
+    gegen_plan: Abweichung | None = None  # Ist − Plan, relativ nur bei Plan ≠ 0
 
 
 def vorperiode(periode: Periode, monate: int) -> Periode | None:
@@ -114,6 +117,7 @@ def kennzahlen_der_periode(periode: Periode) -> list[KennzahlAnzeige]:
     vm = werte_der_periode(vorperiode(periode, 1))
     vj = werte_der_periode(vorperiode(periode, 12))
     assert jetzt is not None
+    plaene = {p.kennzahl: p.betrag for p in PlanWert.objects.filter(periode=periode)}
     out = []
     for k in KENNZAHLEN:
         a = jetzt[k.schluessel]
@@ -125,6 +129,8 @@ def kennzahlen_der_periode(periode: Periode) -> list[KennzahlAnzeige]:
                 vj[k.schluessel] if vj else None,
                 vergleich(a, vm[k.schluessel]) if vm else None,
                 vergleich(a, vj[k.schluessel]) if vj else None,
+                plaene.get(k.schluessel),
+                vergleich(a, plaene[k.schluessel]) if k.schluessel in plaene else None,
             )
         )
     return out

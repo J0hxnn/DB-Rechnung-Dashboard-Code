@@ -28,6 +28,10 @@
         <dt>Abweichung</dt><dd>{% abweichung k.gegen_vormonat k.kennzahl.art %}</dd>
         <dt>Vorjahr</dt><dd>{% zeige k.vorjahr k.kennzahl.art %}</dd>
         <dt>Abweichung</dt><dd>{% abweichung k.gegen_vorjahr k.kennzahl.art %}</dd>
+        {% if k.plan is not None %}
+        <dt>Plan</dt><dd>{% zeige k.plan k.kennzahl.art %}</dd>
+        <dt>Ist − Plan</dt><dd>{% abweichung k.gegen_plan k.kennzahl.art %}</dd>
+        {% endif %}
       </dl>
     </div>
     {% endfor %}
