@@ -269,6 +269,20 @@ def pruefe_tabelle(
     return erg
 
 
+_FORMEL_ANFANG = ("=", "+", "-", "@", "\t", "\r", "\n", "＝", "＋", "－", "＠")
+
+
+def _zelle(wert):
+    """Text, der wie eine Formel beginnt, bekommt einen Apostroph davor (Formel-Einschleusung).
+
+    Werte stammen aus Importdateien und sind nicht vertrauenswürdig: Excel würde sie sonst
+    beim Öffnen der Fehlerliste als Formel ausführen. Zahlen und None bleiben unverändert.
+    """
+    if isinstance(wert, str) and wert.startswith(_FORMEL_ANFANG):
+        return "'" + wert
+    return wert
+
+
 def fehlerliste_xlsx(ergebnis):
     """Fehlerliste als Excel-Datei (Bytes): Blatt „Meldungen“ und „Zusammenfassung“."""
     wb = Workbook()
@@ -276,11 +290,16 @@ def fehlerliste_xlsx(ergebnis):
     ws.title = "Meldungen"
     ws.append(["Zeile", "Spalte", "Wert", "Schwere", "Kategorie", "Meldung"])
     for m in ergebnis.meldungen:
-        ws.append([m.zeile, m.spalte, m.wert, m.schwere, m.kategorie, m.text])
+        ws.append(
+            [
+                _zelle(w)
+                for w in (m.zeile, m.spalte, m.wert, m.schwere, m.kategorie, m.text)
+            ]
+        )
     zs = wb.create_sheet("Zusammenfassung")
     zs.append(["Kategorie", "Spalte", "Ursache", "Anzahl"])
     for (kategorie, spalte, ursache), anzahl in ergebnis.gruppen():
-        zs.append([kategorie, spalte, ursache, anzahl])
+        zs.append([_zelle(w) for w in (kategorie, spalte, ursache, anzahl)])
     puffer = BytesIO()
     wb.save(puffer)
     return puffer.getvalue()
