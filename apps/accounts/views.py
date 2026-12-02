@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.views import LoginView, PasswordChangeView
 from django.utils.decorators import method_decorator
@@ -16,7 +17,19 @@ class SiteLoginView(LoginView):
 
 @method_decorator(login_not_required, name="dispatch")
 class DatenschutzView(TemplateView):
+    """Datenschutzhinweis, ohne Login erreichbar (T-093)."""
+
     template_name = "accounts/datenschutz.html"
+
+    def get_context_data(self, **kwargs):
+        kontext = super().get_context_data(**kwargs)
+        kontext.update(
+            impressum_url=settings.IMPRESSUM_URL,
+            verantwortlicher=settings.DATENSCHUTZ_VERANTWORTLICHER,
+            standort=settings.DATENSCHUTZ_STANDORT_TEXT,
+            log_tage=settings.LOG_AUFBEWAHRUNG_TAGE,
+        )
+        return kontext
 
 
 class PasswortAendernView(PasswordChangeView):
