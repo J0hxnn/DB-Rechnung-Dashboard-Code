@@ -11,7 +11,7 @@ Wer macht was: Schritte 1 bis 9 macht Johann (bzw. die Worker-Session mit seinem
 - GitHub-Token (Classic, nur `read:packages`) für das Image und, falls der Code per `git clone` kommt, ein Lesezugriff auf das Repo (Deploy-Key oder Token mit `repo` lesend). Beides in den Passwortmanager, nicht in Dateien im Repo.
 - Von Betreiber: Name des Docker-Netzes seines Caddy und Name seines Caddy-Containers (Schritt 4).
 - DNS: `<domain>` zeigt auf den Server (macht Betreiber bzw. Johann im DNS).
-- Die Git-SHA des Images, das deployt werden soll: Commit auf `main` mit grüner CI (die CI pusht `ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>`).
+- Die Git-SHA des Images, das deployt werden soll: Commit auf `main` mit grüner CI (die CI pusht `ghcr.io/j0hxnn/db-rechnung-controlling:<git-sha>`).
 
 ## 1. Ordner anlegen
 ```sh
@@ -64,7 +64,7 @@ Beide Werte in `.env` eintragen. Das Netz muss als **externes** Netz existieren 
 ## 5. Deploy
 ```sh
 cd <projektordner>
-DEPLOY_DIR="$PWD" scripts/deploy.sh ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>
+DEPLOY_DIR="$PWD" scripts/deploy.sh ghcr.io/j0hxnn/db-rechnung-controlling:<git-sha>
 ```
 Das Skript: (kein Dump beim ersten Mal) → Image ziehen → DB starten, `migrate` und `stufen_anlegen` → `up -d --wait` → Healthcheck im Container. Erwartet am Ende `HTTP 200` oder `HTTP 302` (unter 500 gilt als lebendig) und `== fertig in … s`.
 Bricht es ab: Meldung lesen, `docker compose -f compose.prod.yml logs --tail=100 web`; Rückweg `scripts/rollback.sh` (beim ersten Deploy gibt es nichts zurückzurollen, dann Ursache beheben und erneut ausführen).

@@ -10,6 +10,7 @@ from apps.imports.models import Kanal, Periode
 from calc.stufen import StufenFehler
 
 from .tabelle import baue_tabelle
+from .ueberblick import baue_ueberblick
 from .xlsx_export import Spalte, tabelle_zu_xlsx, xlsx_antwort
 
 
@@ -99,3 +100,52 @@ def tabelle_export(request):
     )
     von, bis = p["von"], p["bis"]
     return xlsx_antwort(inhalt, f"db-rechnung-{von}-{bis}.xlsx")
+
+
+@login_required
+@never_cache
+@require_GET
+def ueberblick(request):
+    """Überblick Kanal × Land wie das Excel-Blatt „Überblick“ (T-070); Filter wie die Tabelle."""
+    p = _tabellenparameter(request)
+    kontext = {
+        "p": p,
+        "kanaele": Kanal.objects.all(),
+        "perioden_liste": reversed(p["alle"]),
+    }
+    if p["perioden"]:
+        try:
+            kontext["ueberblick"] = baue_ueberblick(
+                p["perioden"], p["kanal_id"], p["artikel"]
+            )
+        except StufenFehler as fehler:
+            kontext["blockiert"] = str(fehler)
+    return render(request, "reports/ueberblick.html", kontext)
+
+
+@login_required
+@never_cache
+@require_GET
+def ueberblick_export(request):
+    """Ein Block des Überblicks als Excel-Datei: ?block=db|belege|db_je_beleg|… (Standard db)."""
+    p = _tabellenparameter(request)
+    if not p["perioden"]:
+        return HttpResponseBadRequest("Keine Periode gewählt.")
+    try:
+        u = baue_ueberblick(p["perioden"], p["kanal_id"], p["artikel"])
+    except StufenFehler as fehler:
+        return HttpResponseBadRequest(str(fehler))
+    schluessel = request.GET.get("block", "db")
+    if schluessel not in {b.schluessel for b in u.bloecke}:
+        return HttpResponseBadRequest("Unbekannter Block.")
+    block = u.block(schluessel)
+    art = "geld" if block.art == "geld" else "zahl"
+    spalten = [
+        Spalte("Kanal"),
+        *(Spalte(land, art) for land in u.laender),
+        Spalte("Summe", art),
+    ]
+    zeilen = [(z.kanal, *z.werte, z.summe) for z in (*block.zeilen, block.summenzeile)]
+    inhalt = tabelle_zu_xlsx(spalten, zeilen, blattname=block.titel[:31])
+    von, bis = p["von"], p["bis"]
+    return xlsx_antwort(inhalt, f"ueberblick-{schluessel}-{von}-{bis}.xlsx")

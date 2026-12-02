@@ -38,6 +38,12 @@ urlpatterns = [
     path("", views.startseite, name="startseite"),
     path("auswertung/ranglisten/", views.ranglisten, name="ranglisten"),
     path("auswertung/tabelle/", views_tabelle.tabelle, name="tabelle"),
+    path("auswertung/ueberblick/", views_tabelle.ueberblick, name="ueberblick"),
+    path(
+        "auswertung/ueberblick.xlsx",
+        views_tabelle.ueberblick_export,
+        name="ueberblick_export",
+    ),
     path("auswertung/stufen/", views_stufen.stufen, name="stufen"),
     path(
         "auswertung/tabelle.xlsx", views_tabelle.tabelle_export, name="tabelle_export"
