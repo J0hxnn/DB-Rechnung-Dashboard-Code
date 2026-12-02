@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -128,3 +129,12 @@ MAILERS = {
         "BACKEND": "django.core.mail.backends.console.EmailBackend",
     },
 }
+
+
+# Datenimport (T-059)
+# Uploads liegen außerhalb jedes Web-Verzeichnisses (kein MEDIA_ROOT, kein static).
+IMPORT_UPLOAD_DIR = Path(os.environ.get('IMPORT_UPLOAD_DIR', str(BASE_DIR / 'data' / 'uploads')))
+IMPORT_MAX_UPLOAD_BYTES = int(os.environ.get('IMPORT_MAX_UPLOAD_BYTES', str(20 * 1024 * 1024)))
+# Grenze für die entpackte Größe einer xlsx (Zip-Bomb-Schutz).
+IMPORT_MAX_UNPACKED_BYTES = int(os.environ.get('IMPORT_MAX_UNPACKED_BYTES', str(200 * 1024 * 1024)))
+IMPORT_MAX_ZIP_MEMBERS = 2000
