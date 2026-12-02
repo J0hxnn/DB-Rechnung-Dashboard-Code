@@ -6,7 +6,7 @@
 <title>{% block title %}Controlling-Plattform{% endblock %}</title>
 <meta name="robots" content="noindex">
 {# JoFlo (Hausdesign), Betriebsart auftritt: kein Lesefortschritt, keine Abschnittsleiste. Keine externen Ressourcen. #}
-<style>
+<style nonce="{{ csp_nonce }}">
 :root{--canvas:#08090a;--panel:#101113;--ink:#f7f8f8;--ink-2:#b6bbc4;--mute:#8a8f98;--linie:#23252a;--linie-stark:#34343a;--lichtkante:rgba(255,255,255,.07);--akz:#faff69;--auf-akz:#0b0b0c;--schein:rgba(255,255,255,.20);--schein-hoehe:290px;--sans:system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif;--mono:ui-monospace,'SF Mono',Menlo,monospace}
 :root[data-modus="hell"]{--canvas:#fff;--panel:#f7f6f4;--ink:#101113;--ink-2:#3f4045;--mute:#5f5d59;--linie:#e5e3df;--linie-stark:#cfccc6;--lichtkante:transparent;--schein:rgba(17,19,22,.17);--schein-hoehe:200px}
 *{box-sizing:border-box}
@@ -40,7 +40,7 @@ footer a{color:var(--ink-2)}
   <a href="{% url 'datenschutz' %}">Datenschutz</a>
   <a href="{{ impressum_url }}" rel="noopener">Impressum</a>
 </footer>
-<script>
+<script nonce="{{ csp_nonce }}">
 (function(){var h=document.documentElement,k='modus';
 try{var s=localStorage.getItem(k);if(s==='hell'||s==='dunkel')h.setAttribute('data-modus',s)}catch(e){}
 document.getElementById('modus').addEventListener('click',function(){
