@@ -3,8 +3,10 @@
 Export „ay_sp_products-overviewaggregated“: ein Blatt, Kopf in Zeile 1, eine Zeile je Product ID,
 über den Zeitraum aggregiert (kein Datum). Gelesen wird je Product ID:
 - `Ad Spend` als Kosten (Pflicht), `Ad Clicks Total` als Klicks, `Ad Impressions (Onsite)` als
-  Impressionen, `Ad GMV` als Conversion-Wert (Grundlage für ROAS, T-119),
-- `ROAS (€)` und `Ad GMV` zusätzlich als Info je Zeile (`info["zeilen_info"]`), nur zur Anzeige.
+  Impressionen,
+- `Ad GMV` als `plattform_umsatz` und `ROAS (€)` als `plattform_roas` (Faktor, 4 Nachkommastellen):
+  vom Marktplatz gemeldete Info, nie verrechnet (`conversion_wert` bleibt leer),
+- beide zusätzlich als Anzeige je Zeile in `info["zeilen_info"]`.
 Ignoriert und gezählt werden Leerzeilen (keine Kennzahlen, nur beschreibende Spalten wie Product
 ID oder Brand gefüllt) und Zeilen ohne Spend (Kennzahlen vorhanden, aber Spend leer oder 0).
 Die Kontrollsumme der Datei ist die exakte Summe aller Ad-Spend-Werte (`summe_spend_datei`).
@@ -30,6 +32,8 @@ ZIELSPALTEN = (
     "klicks",
     "impressionen",
     "conversion_wert",
+    "plattform_umsatz",
+    "plattform_roas",
     "kosten",
 )
 SCHLUESSEL = "about_you_sp"
@@ -89,6 +93,16 @@ def _zahl(wert: Any) -> Decimal | None:
 
 def _text(zahl: Decimal | None) -> str:
     return "" if zahl is None else str(zahl)
+
+
+def _roas_faktor(wert: Any) -> Any:
+    """ROAS (€) als Faktor mit Punkt und 4 Nachkommastellen (z. B. 6.4000); Unlesbares bleibt Text."""
+    if _leer(wert):
+        return ""
+    zahl = _zahl(wert)
+    if zahl is None:
+        return wert
+    return str(zahl.quantize(Decimal("0.0001")))
 
 
 def _id_text(wert: Any) -> str:
@@ -159,7 +173,9 @@ def _normalisiere(
                 "",  # sku_liste: keine Liste je Product ID
                 "" if _leer(klicks) else klicks,
                 "" if _leer(impr) else impr,
-                "" if _leer(gmv) else gmv,
+                "",  # conversion_wert: der Export enthält keinen eigenen Conversion-Wert
+                "" if _leer(gmv) else gmv,  # plattform_umsatz (Info)
+                _roas_faktor(hole(zeile, i_roas)),  # plattform_roas (Info)
                 spend_roh,  # unverändert: nicht lesbare Werte meldet die Prüfung des Imports
             ]
         )

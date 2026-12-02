@@ -95,7 +95,8 @@ class NormalisierenTest(TestCase):
         self.assertEqual(
             n.tabelle[0],
             ["datum", "plattform", "konto", "kampagne", "item_id", "sku", "sku_liste",
-             "klicks", "impressionen", "conversion_wert", "kosten"],
+             "klicks", "impressionen", "conversion_wert", "plattform_umsatz",
+             "plattform_roas", "kosten"],
         )  # fmt: skip
         self.assertEqual(
             n.tabelle[1],
@@ -109,7 +110,9 @@ class NormalisierenTest(TestCase):
                 "",  # sku_liste: nicht im Export
                 40,
                 500,
-                80.0,
+                "",  # conversion_wert: leer
+                80.0,  # plattform_umsatz = Ad GMV
+                "6.4000",  # plattform_roas = ROAS (€) als Faktor
                 12.5,
             ],
         )
@@ -181,9 +184,19 @@ class NormalisierenTest(TestCase):
         self.assertEqual(n.i["zeilen_info"]["2"], {"ad_gmv": "50.0", "roas_eur": "5.0"})
         self.assertEqual(n.i["zeilen_info"]["3"], {"ad_gmv": "", "roas_eur": ""})
 
-    def test_ad_gmv_wird_als_conversion_wert_mitgegeben(self):
+    def test_ad_gmv_ist_plattform_umsatz_und_nicht_conversion_wert(self):
         n = normalisiere(zeile(1, 10.0, gmv=50.0))
-        self.assertEqual(n.tabelle[1][9], 50.0)
+        self.assertEqual(n.tabelle[1][9], "")  # conversion_wert
+        self.assertEqual(n.tabelle[1][10], 50.0)  # plattform_umsatz
+
+    def test_roas_euro_ist_plattform_roas_als_faktor_mit_vier_nachkommastellen(self):
+        for roh, erwartet in ((6.4, "6.4000"), (16.2198, "16.2198"), (2, "2.0000")):
+            with self.subTest(roh=roh):
+                n = normalisiere(zeile(1, 10.0, roas=roh))
+                self.assertEqual(n.tabelle[1][11], erwartet)
+
+    def test_fehlender_roas_bleibt_leer(self):
+        self.assertEqual(normalisiere(zeile(1, 10.0)).tabelle[1][11], "")
 
     def test_zeilennummern_ohne_verschiebung(self):
         n = normalisiere(zeile(1, 1.0), zeile(), zeile(2))
@@ -211,7 +224,7 @@ class NormalisierenTest(TestCase):
     def test_optionale_spalten_duerfen_fehlen(self):
         kopf = ["Product ID", "Ad Spend", "Ad Impressions (Onsite)"]
         n = N(VORLAGE.normalisiere([kopf, [1, 2.0, 30]], DATUM))
-        self.assertEqual(n.tabelle[1][7:10], ["", 30, ""])
+        self.assertEqual(n.tabelle[1][7:12], ["", 30, "", "", ""])
 
     def test_kurze_zeilen_werden_aufgefuellt(self):
         n = N(VORLAGE.normalisiere([KOPF, [1, None, None, None, None, 2.5]], DATUM))
@@ -220,7 +233,7 @@ class NormalisierenTest(TestCase):
     def test_nicht_numerischer_spend_wird_nicht_still_ignoriert(self):
         n = normalisiere(zeile(1, "abc"))
         self.assertEqual(
-            n.tabelle[1][10], "abc"
+            n.tabelle[1][12], "abc"
         )  # die Prüfung des Imports meldet den Fehler
         self.assertEqual(n.i["zeilen_mit_spend"], 1)
 
@@ -256,7 +269,10 @@ class MitDemGenerischenImportTest(TestCase):
         self.assertEqual(
             (w["kosten"], w["klicks"], w["impressionen"]), (D("12.50"), 40, 500)
         )
-        self.assertEqual(w["conversion_wert"], D("80.0"))
+        self.assertNotIn("conversion_wert", w)  # kein eigener Conversion-Wert im Export
+        self.assertEqual(
+            (w["plattform_umsatz"], w["plattform_roas"]), (D("80.0"), D("6.4000"))
+        )
 
     def test_ignorierte_zeilen_stehen_als_leerzeilen_mit_gleicher_zeilennummer(self):
         _n, erg = self.pruefe(zeile(1, 1.0), zeile(2), zeile(), zeile(4, 2.0))
@@ -414,7 +430,11 @@ class DurchDieImportstreckeTest(DjangoTestCase):
         self.assertEqual(
             (s.kosten_netto, s.klicks, s.impressionen), (D("12.50"), 40, 500)
         )
-        self.assertEqual(s.conversion_wert, D("80.0"))
+        self.assertIsNone(
+            s.conversion_wert
+        )  # Ad GMV ist Info der Plattform, kein Conversion-Wert
+        self.assertEqual(s.plattform_umsatz, D("80"))
+        self.assertEqual(s.plattform_roas, D("6.4"))
 
     def test_abstimmung_gegen_die_quelldatei_ist_sauber(self):
         imp = self.starte(*self.ZEILEN)
