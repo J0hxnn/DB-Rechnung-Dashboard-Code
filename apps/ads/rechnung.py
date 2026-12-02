@@ -35,13 +35,15 @@ from decimal import Decimal
 from apps.imports.models import Artikel, Import, Periode
 from calc.ads_verteilung import Ausgabe, Topf
 from calc.kanaele import gleicher_kanal, kuerzel_fuer
+from calc.verteilung import largest_remainder, verteile_nach_gewicht
 
+from .itemzuordnung import sku_zuordnung
 from .models import (
     AdsKostensatz,
     FirmenebenenBuchung,
-    ItemZuordnung,
     Kampagnenzuordnung,
 )
+from .varianten import verteile_ausgabe
 
 
 @dataclass(frozen=True)
@@ -51,8 +53,12 @@ class Einordnung:
     ziel: str  # Anzeigetext: Artikelnummer, Name des Topfs, "Firmenebene" oder "plattform/kampagne"
     artikel_id: int | None = None  # nur bei direkt
     topf: Topf | None = None  # nur bei geschluesselt
+    # Marktplatz-Artikel mit mehreren Varianten-SKUs (T-127): (Artikel-ID, Artikelnummer, Betrag) je
+    # SKU, nach Nettoumsatz im Kanal und Monat verteilt; die Beträge ergeben genau den Kostensatz.
+    verteilung: tuple[tuple[int, str, Decimal], ...] = ()
     ohne_mapping: bool = False  # Rückfall: Kanal des Imports, keine Zuordnung vorhanden
     hinweis: str = ""  # z. B. Plattform und Upload-Kanal passen nicht zusammen
+    quelle: str = ""  # bei direkt: „Item-ID“, „Item-ID (Variante)“ oder „Kampagne“
 
 
 @dataclass(frozen=True)
@@ -108,9 +114,10 @@ def einordne_saetze(periode: Periode) -> list[Einordnung]:
         .order_by("datum", "id")
         .select_related("import_lauf__kanal")
     )
-    items = {
-        (i.plattform, i.item_id): i.artikel
-        for i in ItemZuordnung.objects.select_related("artikel")
+    skus_je_id = sku_zuordnung()
+    alle_skus = {sku for liste in skus_je_id.values() for sku in liste}
+    artikel_je_sku = {
+        a.artikelnummer: a for a in Artikel.objects.filter(artikelnummer__in=alle_skus)
     }
     firma = {
         (f.plattform, f.konto, f.kampagne)
@@ -119,15 +126,48 @@ def einordne_saetze(periode: Periode) -> list[Einordnung]:
     zuordnungen = _zuordnungen()
     ergebnis: list[Einordnung] = []
     for s in saetze:
-        artikel = items.get((s.plattform, s.item_id)) if s.item_id else None
-        if artikel is not None:
+        skus = [
+            sku
+            for sku in skus_je_id.get((s.plattform, s.item_id), [])
+            if sku in artikel_je_sku
+        ]
+        if len(skus) == 1:  # eine SKU: direkt auf dieses Produkt
+            artikel = artikel_je_sku[skus[0]]
             ergebnis.append(Einordnung(s, "direkt", artikel.artikelnummer, artikel.pk))
             continue
+        if (
+            len(skus) > 1
+        ):  # mehrere Varianten: nach Nettoumsatz im Kanal und Monat verteilen
+            try:
+                teile = verteile_ausgabe(
+                    s.kosten_netto, skus, periode, s.import_lauf.kanal
+                )
+            except ValueError:  # nur der Versand übrig: wie nicht gemappt weiter
+                teile = {}
+            teile = {sku: b for sku, b in teile.items() if b != 0}
+            if teile:
+                ergebnis.append(
+                    Einordnung(
+                        s,
+                        "direkt",
+                        ", ".join(sorted(teile)) + " (Varianten)",
+                        quelle="Item-ID (Variante)",
+                        verteilung=tuple(
+                            (artikel_je_sku[sku].pk, sku, betrag)
+                            for sku, betrag in sorted(teile.items())
+                        ),
+                    )
+                )
+                continue
         z = _gueltig(zuordnungen.get((s.plattform, s.konto, s.kampagne), []), s.datum)
         if z is not None:
             topf = z.topf
             if isinstance(topf, Artikel):
-                ergebnis.append(Einordnung(s, "direkt", topf.artikelnummer, topf.pk))
+                ergebnis.append(
+                    Einordnung(
+                        s, "direkt", topf.artikelnummer, topf.pk, quelle="Kampagne"
+                    )
+                )
             else:
                 art = "kanal" if z.kanal is not None else "gruppe"
                 ergebnis.append(
@@ -160,6 +200,24 @@ def einordne_saetze(periode: Periode) -> list[Einordnung]:
     return ergebnis
 
 
+def _verteile_betrag(
+    betrag: Decimal | None, gewichte: dict[str, Decimal]
+) -> dict[str, Decimal] | None:
+    """Geldbetrag im Verhältnis der Gewichte auf den Cent verteilt; None bleibt None."""
+    if betrag is None:
+        return None
+    if len(gewichte) == 1:
+        return {next(iter(gewichte)): betrag}
+    return dict(verteile_nach_gewicht(betrag, gewichte))
+
+
+def _verteile_zahl(anzahl: int, gewichte: dict[str, Decimal]) -> dict[str, int]:
+    """Ganze Zahl (Klicks) im Verhältnis der Gewichte, Σ bleibt genau `anzahl`."""
+    schluessel = sorted(gewichte)
+    anteile = largest_remainder(anzahl, [gewichte[k] for k in schluessel], schluessel)
+    return dict(zip(schluessel, anteile, strict=True))
+
+
 def ausgaben_der_periode(periode: Periode) -> AdsDaten:
     """Eingabe für calc/ads_verteilung.py aus der Einordnung der Periode."""
     einordnungen = einordne_saetze(periode)
@@ -172,22 +230,31 @@ def ausgaben_der_periode(periode: Periode) -> AdsDaten:
         k = e.satz
         klicks = Decimal(k.klicks)
         if e.art == "direkt":
-            artikel = str(e.artikel_id)
-            ausgaben.append(Ausgabe(k.kosten_netto, klicks, artikel=artikel))
-            if k.conversion_wert is not None and k.item_id:
-                conversion[artikel] = (
-                    conversion.get(artikel, Decimal(0)) + k.conversion_wert
+            # Ein Produkt, oder mehrere Varianten mit ihrem Anteil. Klicks, Conversion und
+            # Plattform-Umsatz werden im selben Verhältnis wie die Kosten verteilt, centgenau
+            # (Largest Remainder), damit keine unendlichen Dezimalbrüche entstehen.
+            teile = e.verteilung or ((e.artikel_id, "", k.kosten_netto),)
+            gewichte = {str(a): anteil for a, _, anteil in teile}
+            klicks_je = _verteile_zahl(k.klicks, gewichte)
+            conv_je = _verteile_betrag(k.conversion_wert, gewichte)
+            umsatz_je = _verteile_betrag(k.plattform_umsatz, gewichte)
+            for artikel, anteil in gewichte.items():
+                ausgaben.append(
+                    Ausgabe(anteil, Decimal(klicks_je[artikel]), artikel=artikel)
                 )
-            if k.plattform_umsatz is not None:
-                umsatz[artikel] = umsatz.get(artikel, Decimal(0)) + k.plattform_umsatz
-            if k.plattform_roas is not None and k.kosten_netto > 0:
-                roas_summe[artikel] = (
-                    roas_summe.get(artikel, Decimal(0))
-                    + k.plattform_roas * k.kosten_netto
-                )
-                roas_kosten[artikel] = (
-                    roas_kosten.get(artikel, Decimal(0)) + k.kosten_netto
-                )
+                if conv_je is not None and k.item_id:
+                    conversion[artikel] = (
+                        conversion.get(artikel, Decimal(0)) + conv_je[artikel]
+                    )
+                if umsatz_je is not None:
+                    umsatz[artikel] = (
+                        umsatz.get(artikel, Decimal(0)) + umsatz_je[artikel]
+                    )
+                if k.plattform_roas is not None and anteil > 0:
+                    roas_summe[artikel] = (
+                        roas_summe.get(artikel, Decimal(0)) + k.plattform_roas * anteil
+                    )
+                    roas_kosten[artikel] = roas_kosten.get(artikel, Decimal(0)) + anteil
         elif e.art == "geschluesselt":
             ausgaben.append(Ausgabe(k.kosten_netto, klicks, topf=e.topf))
         else:  # firma und nicht_zugeordnet: auf der Firmenebene, damit nichts verschwindet

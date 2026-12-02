@@ -64,6 +64,15 @@ def sku_liste(plattform: str, marktplatz_id: str) -> list[str]:
     return [artikel.artikelnummer] if artikel else []
 
 
+def sku_zuordnung() -> dict[tuple[str, str], list[str]]:
+    """{(Plattform, Marktplatz-ID): SKUs} für alle IDs auf einmal (wie `sku_liste`, ohne Abfrage je ID).
+
+    ItemSkus hat Vorrang vor ItemZuordnung (je ID genau eine SKU)."""
+    ergebnis = {schluessel: [sku] for schluessel, sku in zuordnungen_dict().items()}
+    ergebnis.update(_itemskus())
+    return ergebnis
+
+
 def zuordnungen_dict() -> dict[tuple[str, str], str]:
     """{(Plattform, Item-ID): SKU} aller Zuordnungen (ItemZuordnung, je ID genau eine SKU)."""
     return {

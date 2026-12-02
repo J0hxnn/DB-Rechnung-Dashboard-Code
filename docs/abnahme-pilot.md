@@ -113,11 +113,8 @@ dort nach Nettoumsatz der Produkte im Monat verteilt; die Produktansicht nennt s
 
 ## Bekannte Lücken (Stand der Abnahme)
 
-- **Otto-Ads mit mehreren Varianten-SKUs:** Die SKU-Liste wird gespeichert und die Verteilung auf Varianten
-  ist programmiert, die Ads-Einordnung ruft sie aber noch nicht auf. Die Otto-Ads laufen deshalb über den
-  Rückfall „ohne Mapping“ im Kanal Otto (nach Nettoumsatz geschlüsselt) statt direkt auf die Varianten.
-  Die Beträge stimmen bei gleichen Gewichten, die Kennzeichnung und die Fehlerliste nicht. Offener Test:
-  `test_otto_ads_mit_sku_liste_gehen_direkt_auf_die_varianten` (erwarteter Fehlschlag).
+(Behoben im Zuge der Abnahme: Otto-Ads mit mehreren Varianten-SKUs gehen jetzt direkt auf die Varianten, verteilt nach Nettoumsatz im Kanal und Monat; Test `test_otto_ads_mit_sku_liste_gehen_direkt_auf_die_varianten`.)
+
 - **About-You-Product-ID → SKU:** Es gibt noch keine Quelle für die Zuordnung (rund 77 % der Ads). Bis dahin gilt
   der Rückfall „ohne Mapping“ im Kanal About You.
 - Die kanonischen Kanalnamen oben (z. B. `Galeria`) sind aus dem WaWi-Import abgeleitet; weicht dein Excel-Kürzel

@@ -11,7 +11,7 @@ import io
 import tempfile
 from decimal import Decimal
 from pathlib import Path
-from unittest import expectedFailure, mock
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -281,14 +281,10 @@ class PilotRundgang(TestCase):
             {"dachs.m3"},
         )
 
-    @expectedFailure
     def test_otto_ads_mit_sku_liste_gehen_direkt_auf_die_varianten(self) -> None:
-        """BEKANNTE LÜCKE (Abnahme-Befund): Die Otto-Zeile hat eine SKU-Liste (ItemSkus, T-125) und
-        die Verteilung auf Varianten gibt es (apps/ads/varianten.py, T-127), aber die Einordnung der
-        Ads (apps/ads/rechnung.py) ruft sie nicht auf. Die 12,00 EUR laufen deshalb über den
-        Rückfall „ohne Mapping“ im Kanal Otto statt direkt auf A-200 und A-100. Die Summen sind hier
-        zufällig gleich (gleiche Gewichte), die Kennzeichnung und die Fehlerliste stimmen nicht.
-        Wird grün, sobald die Einordnung sku_liste benutzt; dann `expectedFailure` entfernen."""
+        """Abnahme-Befund, behoben: Die Otto-Zeile hat eine SKU-Liste (ItemSkus, T-125); die
+        Einordnung verteilt sie auf die Varianten (T-127) statt sie im Rückfall „ohne Mapping“ zu
+        lassen. Netto im Kanal Otto: A-200 = 50,00, A-100 = 10,00 -> 12,00 EUR = 10,00 + 2,00."""
         c = Client()
         c.force_login(self.admin)
         imp = self.hochladen(
@@ -304,3 +300,15 @@ class PilotRundgang(TestCase):
         satz = next(e for e in einordne_saetze(periode) if e.satz.plattform == "Otto")
         self.assertFalse(satz.ohne_mapping)
         self.assertEqual(satz.art, "direkt")
+        self.assertEqual(
+            [(nr, betrag) for _, nr, betrag in satz.verteilung],
+            [("A-100", D("2.00")), ("A-200", D("10.00"))],
+        )
+        # in der Produktansicht direkt, nicht geschlüsselt; der Otto-Satz steht nicht mehr „ohne Mapping“
+        ergebnis = db2_je_produkt(periode)
+        z = {x.artikelnummer: x for x in ergebnis.zeilen}
+        self.assertEqual(
+            (z["A-200"].ads_direkt, z["A-200"].ads_geschluesselt), (D("10.00"), D(0))
+        )
+        self.assertEqual(z["A-100"].ads_direkt, D("2.00"))
+        self.assertFalse(any("ohne Produktzuordnung" in w for w in ergebnis.warnungen))
