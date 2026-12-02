@@ -13,10 +13,12 @@ dependencies = [
 dev = [
     "django-stubs>=6.1.2",
     "mypy>=2.4.1",
+    "openpyxl>=3.1.5",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "pytest-django>=4.14.0",
     "ruff>=0.17.6",
+    "types-openpyxl>=3.1.5.20261122",
 ]
 
 [tool.ruff]
