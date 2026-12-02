@@ -5,7 +5,7 @@ Controlling-Plattform (Deckungsbeitragsrechnung) für Greenbomb. Stack: Django 6
 ## Befehle (alle im Repo-Root)
 - Setup: `uv sync --locked`
 - Prüfen: `uv run python manage.py check`
-- Tests: `uv run python manage.py test`
+- Tests: `uv run pytest` (braucht Postgres, siehe Umgebungsvariablen POSTGRES_*)
 - Lint: `uv run ruff check .` und `uv run ruff format --check .`
 - Migration anlegen: `uv run python manage.py makemigrations`
 - Migrationen fehlen? `uv run python manage.py makemigrations --check --dry-run`
