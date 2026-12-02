@@ -12,7 +12,7 @@ from calc.formeln import NV
 from calc.stufen import StufenFehler
 
 from .auswertung import db_je_artikel, db_je_kanal
-from .db2 import db2_je_produkt
+from .db2 import ads_aber_negativ, db2_je_produkt, top_und_flop
 from .exporte import kennzahlen_xlsx, rangliste_xlsx
 from .exporte_produkte import produkte_xlsx
 from .forms import PlanUploadForm
@@ -60,8 +60,18 @@ def startseite(request):
     if periode is not None:
         try:
             kontext["kennzahlen"] = kennzahlen_der_periode(periode)
+            produkte_db2 = db2_je_produkt(periode)
         except StufenFehler as fehler:
             kontext["blockiert"] = str(fehler)
+        else:
+            top, flop = top_und_flop(produkte_db2)
+            kontext["db2"] = {
+                "summe": produkte_db2.summe(),
+                "ads_verfuegbar": produkte_db2.ads_verfuegbar,
+                "top": top,
+                "flop": flop,
+                "ads_negativ": ads_aber_negativ(produkte_db2),
+            }
     return render(request, "reports/startseite.html", kontext)
 
 
