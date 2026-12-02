@@ -40,7 +40,14 @@
     <form method="post" action="{% url 'ads:items_speichern' %}" class="formular">{% csrf_token %}
       <div><label for="plattform">Plattform</label><input type="text" id="plattform" name="plattform" maxlength="50" required></div>
       <div><label for="item_id">Item-/Produkt-ID</label><input type="text" id="item_id" name="item_id" maxlength="64" required></div>
-      <div><label for="sku">SKU (Artikelnummer)</label><input type="text" id="sku" name="sku" maxlength="64" required></div>
+      <div><label for="sku">SKU (Artikelnummer)</label>
+        <div class="artikelsuche">
+          <input type="text" id="sku" name="sku" maxlength="64" required autocomplete="off"
+                 hx-get="{% url 'pflege:artikel_suche' %}?ziel=sku&amp;modus=nummer"
+                 hx-trigger="input changed delay:250ms, search" hx-target="#sku_treffer" aria-controls="sku_treffer">
+          <ul class="treffer" id="sku_treffer" aria-live="polite"></ul>
+          <small class="suchhinweis">Artikelnummer oder Name eintippen, Treffer anklicken oder die Nummer direkt eintragen.</small>
+        </div></div>
       <div><button class="knopf haupt" type="submit">Speichern</button></div>
     </form>
   </div>
@@ -61,3 +68,4 @@
   </table></div></div>
 </div></section>
 {% endblock %}
+{% block skripte %}{% include "pflege/_htmx_konfig.html" %}<link rel="stylesheet" href="{% static 'artikelsuche.css' %}"><script src="{% static 'vendor/htmx/htmx.min.js' %}"></script><script src="{% static 'artikelsuche.js' %}"></script>{% endblock %}

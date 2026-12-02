@@ -5,6 +5,10 @@ from typing import Any
 from django import forms
 from django.core.exceptions import ValidationError
 
+from apps.imports.models import Artikel
+
+from .suche import ArtikelSuchfeld
+
 DEUTSCH = {
     "required": "Bitte ausfüllen.",
     "invalid": "Ungültiger Wert.",
@@ -26,6 +30,10 @@ class PflegeFormular(forms.ModelForm):
             feld.error_messages = {**feld.error_messages, **DEUTSCH}
             if isinstance(feld, forms.ModelChoiceField):
                 feld.empty_label = "– bitte wählen –"
+                if feld.queryset is not None and feld.queryset.model is Artikel:
+                    feld.widget = (
+                        ArtikelSuchfeld()
+                    )  # Suchfeld statt Liste aller Artikel
             if isinstance(feld, forms.DateField):
                 feld.widget = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 

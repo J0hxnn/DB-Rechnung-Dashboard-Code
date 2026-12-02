@@ -1,0 +1,12 @@
+.artikelsuche { position: relative; display: grid; gap: .35rem; }
+.artikelsuche ul.treffer { list-style: none; margin: 0; padding: 0; }
+.artikelsuche ul.treffer:empty { display: none; }
+.artikelsuche .treffer li { padding: 0; }
+.artikelsuche .treffer-wahl, .artikelsuche .treffer-leeren {
+  all: unset; box-sizing: border-box; cursor: pointer; width: 100%;
+  padding: .4rem .6rem; border: 1px solid currentColor; border-radius: 6px; opacity: .85;
+}
+.artikelsuche .treffer-wahl:hover, .artikelsuche .treffer-wahl:focus-visible,
+.artikelsuche .treffer-leeren:hover, .artikelsuche .treffer-leeren:focus-visible { opacity: 1; outline: 1px solid currentColor; }
+.artikelsuche .treffer-leeren { width: auto; justify-self: start; font-size: .85em; }
+.artikelsuche .suchhinweis { opacity: .7; }

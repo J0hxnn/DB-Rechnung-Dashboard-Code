@@ -1,0 +1,12 @@
+<div class="artikelsuche">
+  <input type="hidden" name="{{ widget.name }}" id="{{ widget.attrs.id }}" value="{{ widget.value|default_if_none:'' }}">
+  <input type="search" name="q" id="{{ widget.attrs.id }}_text" value="{{ widget.anzeige }}"
+         placeholder="Artikelnummer oder Name suchen" autocomplete="off"
+         aria-controls="{{ widget.attrs.id }}_treffer"
+         hx-get="{{ widget.suche_url }}?ziel={{ widget.attrs.id }}&amp;anzeige={{ widget.attrs.id }}_text"
+         hx-trigger="input changed delay:250ms, search"
+         hx-target="#{{ widget.attrs.id }}_treffer">
+  <button type="button" class="treffer-leeren" data-ziel="{{ widget.attrs.id }}" data-anzeige="{{ widget.attrs.id }}_text">Auswahl löschen</button>
+  <ul class="treffer" id="{{ widget.attrs.id }}_treffer" aria-live="polite"></ul>
+  <small class="suchhinweis">Mindestens 2 Zeichen eingeben, dann den Treffer anklicken.</small>
+</div>

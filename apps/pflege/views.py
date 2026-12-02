@@ -4,6 +4,7 @@ Das Änderungsprotokoll schreiben die bestehenden Signale (apps.imports.protokol
 Speichern; der Nutzer kommt aus AktuellerNutzerMiddleware.
 """
 
+import re
 from typing import Any
 
 from django import forms
@@ -17,6 +18,7 @@ from django.views.decorators.http import require_http_methods
 from .formulare import PflegeFormular
 from .seite import Pflegeseite
 from .seiten import SEITEN
+from .suche import MAX_TREFFER, MIN_ZEICHEN, suche
 
 
 def _seite(slug: str) -> Pflegeseite:
@@ -97,3 +99,37 @@ def neu(request: HttpRequest, slug: str) -> HttpResponse:
 def aendern(request: HttpRequest, slug: str, pk: int) -> HttpResponse:
     seite = _seite(slug)
     return _bearbeiten(request, seite, get_object_or_404(seite.modell, pk=pk))
+
+
+_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET"])
+def artikel_suche(request: HttpRequest) -> HttpResponse:
+    """Treffer für das Artikel-Suchfeld (HTMX): höchstens 20 Artikel als Knopfliste.
+
+    `ziel`/`anzeige` sind die Ids der Felder, die das Skript beim Anklicken füllt; `modus=nummer`
+    liefert die Artikelnummer (SKU-Feld), sonst die Artikel-Id. Der Suchtext kommt als `q`
+    oder, wenn das Feld selbst `sku` heißt, als `sku`.
+    """
+    ziel = request.GET.get("ziel", "")
+    anzeige = request.GET.get("anzeige", "")
+    if not _ID.match(ziel) or (anzeige and not _ID.match(anzeige)):
+        return HttpResponse("Ungültige Anfrage", status=400)
+    text = request.GET.get("q") or request.GET.get("sku") or ""
+    artikel, mehr = suche(text)
+    return render(
+        request,
+        "pflege/_artikel_treffer.html",
+        {
+            "artikel": artikel,
+            "mehr": mehr,
+            "zu_kurz": len(text.strip()) < MIN_ZEICHEN,
+            "ziel": ziel,
+            "anzeige": anzeige,
+            "modus": "nummer" if request.GET.get("modus") == "nummer" else "pk",
+            "max": MAX_TREFFER,
+        },
+    )

@@ -1,0 +1,3 @@
+{% for a in artikel %}<li><button type="button" class="treffer-wahl" data-ziel="{{ ziel }}"{% if anzeige %} data-anzeige="{{ anzeige }}"{% endif %} data-wert="{% if modus == 'nummer' %}{{ a.artikelnummer }}{% else %}{{ a.pk }}{% endif %}" data-text="{{ a.artikelnummer }} · {{ a.bezeichnung }}">{{ a.artikelnummer }} · {{ a.bezeichnung }}</button></li>
+{% empty %}<li class="leer">{% if zu_kurz %}Mindestens 2 Zeichen eingeben.{% else %}Keine Treffer.{% endif %}</li>
+{% endfor %}{% if mehr %}<li class="leer">Nur die ersten 20 Treffer, bitte genauer suchen.</li>{% endif %}
