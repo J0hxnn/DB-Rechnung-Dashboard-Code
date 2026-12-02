@@ -1,16 +1,25 @@
 """T-126: Importvorlage About You Sponsored Products (synthetische Daten, keine Musterdatei)."""
 
 import datetime as dt
+import io
 import tempfile
 from decimal import Decimal
 from pathlib import Path
 from unittest import TestCase
 
 import openpyxl
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase as DjangoTestCase
+from django.test import override_settings
 
 from apps.imports import services
+from apps.imports.models import Kanal
 from apps.imports.pruefung import FEHLER
+from apps.imports.services import ImportFehler
 
+from .importieren import starte_ads_import, stimme_ab_ads
+from .models import AdsKostensatz, ItemZuordnung
 from .pruefung import kontrollsummen_ads, pruefe_ads_tabelle
 from .spalten import schlage_ads_zuordnung_vor
 from .vorlagen import VORLAGEN
@@ -85,8 +94,8 @@ class NormalisierenTest(TestCase):
         n = normalisiere(zeile(1001, 12.5, 500, 40, 80.0, 6.4))
         self.assertEqual(
             n.tabelle[0],
-            ["datum", "plattform", "konto", "kampagne", "item_id", "klicks",
-             "impressionen", "conversion_wert", "kosten"],
+            ["datum", "plattform", "konto", "kampagne", "item_id", "sku", "sku_liste",
+             "klicks", "impressionen", "conversion_wert", "kosten"],
         )  # fmt: skip
         self.assertEqual(
             n.tabelle[1],
@@ -96,6 +105,8 @@ class NormalisierenTest(TestCase):
                 "",
                 "About You Sponsored Products",
                 "1001",
+                "",  # sku: nicht im Export
+                "",  # sku_liste: nicht im Export
                 40,
                 500,
                 80.0,
@@ -172,7 +183,7 @@ class NormalisierenTest(TestCase):
 
     def test_ad_gmv_wird_als_conversion_wert_mitgegeben(self):
         n = normalisiere(zeile(1, 10.0, gmv=50.0))
-        self.assertEqual(n.tabelle[1][7], 50.0)
+        self.assertEqual(n.tabelle[1][9], 50.0)
 
     def test_zeilennummern_ohne_verschiebung(self):
         n = normalisiere(zeile(1, 1.0), zeile(), zeile(2))
@@ -200,7 +211,7 @@ class NormalisierenTest(TestCase):
     def test_optionale_spalten_duerfen_fehlen(self):
         kopf = ["Product ID", "Ad Spend", "Ad Impressions (Onsite)"]
         n = N(VORLAGE.normalisiere([kopf, [1, 2.0, 30]], DATUM))
-        self.assertEqual(n.tabelle[1][5:8], ["", 30, ""])
+        self.assertEqual(n.tabelle[1][7:10], ["", 30, ""])
 
     def test_kurze_zeilen_werden_aufgefuellt(self):
         n = N(VORLAGE.normalisiere([KOPF, [1, None, None, None, None, 2.5]], DATUM))
@@ -209,7 +220,7 @@ class NormalisierenTest(TestCase):
     def test_nicht_numerischer_spend_wird_nicht_still_ignoriert(self):
         n = normalisiere(zeile(1, "abc"))
         self.assertEqual(
-            n.tabelle[1][8], "abc"
+            n.tabelle[1][10], "abc"
         )  # die Prüfung des Imports meldet den Fehler
         self.assertEqual(n.i["zeilen_mit_spend"], 1)
 
@@ -314,3 +325,111 @@ class XlsxTest(TestCase):
             n.info["zeilen_leer"], 2
         )  # 1002 (nur Product ID) und die Leerzeile
         self.assertEqual(D(n.i["summe_spend_datei"]), D("15.5"))
+
+
+class DurchDieImportstreckeTest(DjangoTestCase):
+    """About You durch die echte Ads-Importstrecke (T-110, T-128), synthetische Mappe."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._upload = override_settings(IMPORT_UPLOAD_DIR=Path(tempfile.mkdtemp()))
+        cls._upload.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._upload.disable()
+        super().tearDownClass()
+
+    def setUp(self):
+        self.nutzer = get_user_model().objects.create_user("anna", password="x")
+        self.kanal = Kanal.objects.create(name="About You")
+
+    def datei(self, *zeilen, name="ay_sp_products-overviewaggregated_test.xlsx"):
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        assert ws is not None
+        ws.append(KOPF)
+        for z in zeilen:
+            ws.append(z)
+        puffer = io.BytesIO()
+        wb.save(puffer)
+        return SimpleUploadedFile(name, puffer.getvalue())
+
+    def starte(self, *zeilen, **kw):
+        return starte_ads_import(
+            self.datei(*zeilen), "ay.xlsx", self.kanal, self.nutzer, "netto",
+            monat=dt.date(2026, 11, 1), **kw
+        )  # fmt: skip
+
+    ZEILEN = (
+        zeile(1001, 12.5, 500, 40, 80.0, 6.4, marke="M"),
+        zeile(1002, None, None, None, None, None, marke="M"),  # keine Kennzahlen: leer
+        zeile(1003, 0, 10, 0),  # Kennzahlen, aber Spend 0
+        zeile(1004, 3, 20, 2, 9, 3.0),
+    )
+
+    def test_vorlage_wird_automatisch_erkannt(self):
+        imp = self.starte(*self.ZEILEN)
+        self.assertEqual(imp.zuordnung["vorlage"], SCHLUESSEL)
+        self.assertEqual(imp.vorlage, VORLAGE.name)
+        self.assertEqual(imp.zuordnung["monat"], "2026-11-01")
+
+    def test_vorschau_zaehlt_ignorierte_zeilen_und_kontrollsumme_stimmt(self):
+        imp = self.starte(*self.ZEILEN)
+        k = imp.kontrollsummen
+        self.assertEqual(
+            (k["zeilen_leer"], k["zeilen_ohne_kosten"], k["zeilen_gueltig"]), (1, 1, 2)
+        )
+        self.assertEqual(D(k["summe_kosten"]), D("15.5"))  # 12,5 + 3
+        self.assertEqual(D(k["summe_kosten_datei"]), D("15.5"))
+        self.assertEqual((k["summe_klicks"], k["summe_impressionen"]), (42, 520))
+        self.assertEqual(
+            (k["erster_tag"], k["letzter_tag"]), ("2026-11-01", "2026-11-01")
+        )
+
+    def test_kontrollsumme_stimmt_unabhaengig_von_der_zuordnung(self):
+        # Ohne jede Item-Zuordnung (kein SKU-Mapping) zählen trotzdem alle Kosten.
+        imp = self.starte(*self.ZEILEN)
+        self.assertEqual(ItemZuordnung.objects.count(), 0)
+        self.assertEqual(D(imp.kontrollsummen["summe_kosten"]), D("15.5"))
+
+    def test_zeilennummern_der_vorschau_sind_die_dateizeilen(self):
+        imp = self.starte(*self.ZEILEN)
+        nummern = list(imp.vorschau_zeilen.values_list("zeile_nr", flat=True))
+        self.assertEqual(
+            [n for n in nummern if n], [2, 3, 4, 5]
+        )  # Zeile 0 ist der Kopf
+
+    def test_uebernahme_schreibt_kostensaetze_je_product_id(self):
+        imp = self.starte(*self.ZEILEN)
+        services.uebernehme(imp)
+        saetze = {s.item_id: s for s in AdsKostensatz.objects.filter(import_lauf=imp)}
+        self.assertEqual(sorted(saetze), ["1001", "1004"])
+        s = saetze["1001"]
+        self.assertEqual(
+            (s.datum, s.plattform, s.kampagne, s.konto),
+            (dt.date(2026, 11, 1), "About You", "About You Sponsored Products", ""),
+        )
+        self.assertEqual(
+            (s.kosten_netto, s.klicks, s.impressionen), (D("12.50"), 40, 500)
+        )
+        self.assertEqual(s.conversion_wert, D("80.0"))
+
+    def test_abstimmung_gegen_die_quelldatei_ist_sauber(self):
+        imp = self.starte(*self.ZEILEN)
+        services.uebernehme(imp)
+        self.assertEqual(stimme_ab_ads(imp), [])
+
+    def test_dieselbe_datei_zweimal_ist_eine_dublette(self):
+        services.uebernehme(self.starte(*self.ZEILEN))
+        with self.assertRaises(ImportFehler):
+            services.uebernehme(self.starte(*self.ZEILEN))
+        self.assertEqual(AdsKostensatz.objects.count(), 2)  # nichts doppelt
+
+    def test_anderer_monat_anderes_datum(self):
+        imp = starte_ads_import(
+            self.datei(*self.ZEILEN), "ay.xlsx", self.kanal, self.nutzer, "netto",
+            monat=dt.date(2026, 12, 1),
+        )  # fmt: skip
+        self.assertEqual(imp.kontrollsummen["erster_tag"], "2026-12-01")

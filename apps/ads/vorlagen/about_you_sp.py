@@ -25,6 +25,8 @@ ZIELSPALTEN = (
     "konto",
     "kampagne",
     "item_id",
+    "sku",
+    "sku_liste",
     "klicks",
     "impressionen",
     "conversion_wert",
@@ -153,6 +155,8 @@ def _normalisiere(
                 "",
                 KAMPAGNE,
                 pid,
+                "",  # sku: der Export enthält keine SKU
+                "",  # sku_liste: keine Liste je Product ID
                 "" if _leer(klicks) else klicks,
                 "" if _leer(impr) else impr,
                 "" if _leer(gmv) else gmv,
