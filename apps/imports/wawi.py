@@ -31,6 +31,8 @@ parse_datum und parse_betrag; Gleitkommazellen aus Excel werden über ihre kürz
 from dataclasses import dataclass
 from decimal import Decimal
 
+from calc.kanaele import KANAL_NAME
+
 from .formate import FormatFehler, parse_betrag, parse_datum
 from .spalten import normalisiere
 
@@ -49,13 +51,15 @@ KOPF_STANDARD = [
     "Menge",
 ]
 KANAL_NACH_KENNUNG = (  # Präfix der Kennung (Großschreibung egal) -> Kanalname
-    ("B2C_AVOCADO", "Avocado Store"),
-    ("B2C_SHOPIFY", "Shopify"),
-    ("TB_AY_", "About You"),
-    ("TB_OT_", "Otto"),
-    ("TB_LM_", "Limango"),
-    ("TB_GL_", "Galeria"),
-    ("TB_BO_", "Bol"),
+    # Die Namen kommen aus calc/kanaele.py (die eine feste Zuordnung zu den Excel-Kürzeln);
+    # nie hier neu schreiben, sonst passen Import und Ads-Kanalbindung nicht mehr zusammen.
+    ("B2C_AVOCADO", KANAL_NAME["AVO"]),
+    ("B2C_SHOPIFY", KANAL_NAME["Shopify"]),
+    ("TB_AY_", KANAL_NAME["AY"]),
+    ("TB_OT_", KANAL_NAME["OTT"]),
+    ("TB_LM_", KANAL_NAME["LIM"]),
+    ("TB_GL_", KANAL_NAME["GAL"]),
+    ("TB_BO_", KANAL_NAME["BOL"]),
 )
 VORGAENGE, RETOUREN = "vorgaenge", "retouren"
 ARTIKEL_VERSAND = "1000"

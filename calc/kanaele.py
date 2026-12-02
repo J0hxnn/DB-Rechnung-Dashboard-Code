@@ -17,7 +17,7 @@ KANAL_NAME: dict[str, str] = {
     "AY": "About You",
     "AVO": "Avocado Store",
     "LIM": "Limango",
-    "GAL": "Galaxus",
+    "GAL": "Galeria",
     "BOL": "Bol",
     "Shopify": "Shopify",
 }
@@ -28,7 +28,7 @@ _ALIASSE: dict[str, tuple[str, ...]] = {
     "AY": ("aboutyou", "about you de"),
     "AVO": ("avocado", "avocadostore"),
     "LIM": (),
-    "GAL": ("galaxus.ch",),
+    "GAL": ("galeriakaufhof",),
     "BOL": ("bol.com",),
     "Shopify": ("shop",),
 }
