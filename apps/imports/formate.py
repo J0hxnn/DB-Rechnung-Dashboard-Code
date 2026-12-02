@@ -116,14 +116,19 @@ def parse_datum(roh):
 
 
 def erkenne_trennzeichen(text):
-    """Semikolon oder Komma, bestimmt an der Kopfzeile (Anführungszeichen beachtet)."""
-    kopf = next((z for z in text.splitlines() if z.strip()), "")
-    ohne_zitate = re.sub(r'"[^"]*"', "", kopf)
-    return (
-        ";"
-        if ohne_zitate.count(";") >= ohne_zitate.count(",") and ";" in ohne_zitate
-        else ","
-    )
+    """Semikolon oder Komma, bestimmt an den ersten nichtleeren Zeilen (Anführungszeichen beachtet).
+
+    Eine Kommentarzeile vor dem Kopf (z. B. „# Bitte beachten Sie …“) enthält kein Trennzeichen
+    und zählt deshalb nicht mit: Gewählt wird das Zeichen, das in mehr der ersten 20 Zeilen
+    vorkommt; bei Gleichstand gilt das Semikolon (deutsche Exporte).
+    """
+    zeilen = [z for z in text.splitlines() if z.strip()][:20]
+    mit_semikolon = mit_komma = 0
+    for zeile in zeilen:
+        ohne_zitate = re.sub(r'"[^"]*"', "", zeile)
+        mit_semikolon += ";" in ohne_zitate
+        mit_komma += "," in ohne_zitate
+    return ";" if mit_semikolon and mit_semikolon >= mit_komma else ","
 
 
 def lese_csv_text(text):

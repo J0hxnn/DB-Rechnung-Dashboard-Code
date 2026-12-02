@@ -9,6 +9,7 @@ ADS_FELDER = (
     "kampagne",
     "item_id",
     "sku",
+    "sku_liste",
     "klicks",
     "impressionen",
     "conversion_wert",
@@ -58,6 +59,7 @@ ADS_SYNONYME = {
         "plattformid",
     ),
     "sku": ("sku", "artikelnummer", "artikelnr", "artikelnummersku"),
+    "sku_liste": ("skus", "skuliste", "skuslist", "artikelskus"),
     "klicks": ("klicks", "clicks"),
     "impressionen": ("impressionen", "impressions", "impr", "einblendungen"),
     "conversion_wert": (

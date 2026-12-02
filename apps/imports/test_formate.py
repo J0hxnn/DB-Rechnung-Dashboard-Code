@@ -121,6 +121,23 @@ class Csv(SimpleTestCase):
     def test_semikolon_mit_komma_in_kopf_text(self):
         self.assertEqual(erkenne_trennzeichen('"A, B";C\n1;2\n'), ";")
 
+    def test_kommentarzeile_vor_dem_kopf_stoert_nicht(self):
+        text = '# Hinweis: höchstens 30.000 Zeilen\n\nA;B;C\n1;"2,5";3\n'
+        self.assertEqual(erkenne_trennzeichen(text), ";")
+        self.assertEqual(
+            lese_csv_text(text),
+            [
+                ["# Hinweis: höchstens 30.000 Zeilen"],
+                [],
+                ["A", "B", "C"],
+                ["1", "2,5", "3"],
+            ],
+        )
+
+    def test_komma_datei_mit_kommentarzeile(self):
+        text = "# Hinweis\n\nA,B\n1,2\n3,4\n"
+        self.assertEqual(erkenne_trennzeichen(text), ",")
+
     def test_beide_trennzeichen_ergeben_gleiche_daten(self):
         a = lese_csv_text("x;y\n1;2\n")
         b = lese_csv_text("x,y\n1,2\n")
