@@ -387,3 +387,40 @@ class Gebuehrenregel(models.Model):
 
     def __str__(self):
         return f"{self.kanal} {self.art} ab {self.gueltig_ab}"
+
+
+class Periodenabschluss(models.Model):
+    """Protokoll zu Abschluss und Wiederöffnen einer Periode (T-069).
+
+    Nur anhängen: die jüngste Zeile einer Periode bestimmt den Zustand. `stand` hält beim
+    Abschluss die Ergebnisse (Beträge als Strings, nie als JSON-Zahl) und Kontrollsummen,
+    damit sie auch nach späteren Änderungen reproduzierbar bleiben.
+    """
+
+    class Aktion(models.TextChoices):
+        ABGESCHLOSSEN = "abgeschlossen", "abgeschlossen"
+        WIEDERGEOEFFNET = "wiedergeoeffnet", "wiedergeöffnet"
+
+    periode = models.ForeignKey(
+        Periode, on_delete=models.PROTECT, related_name="abschluesse"
+    )
+    aktion = models.CharField(max_length=20, choices=Aktion.choices)
+    zeitpunkt = models.DateTimeField(auto_now_add=True)
+    nutzer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    nutzer_name = models.CharField(max_length=150, blank=True, default="")
+    begruendung = models.TextField(blank=True, default="")
+    stand = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ("-zeitpunkt", "-id")
+        verbose_name = "Periodenabschluss"
+        verbose_name_plural = "Periodenabschlüsse"
+
+    def __str__(self):
+        return f"{self.periode} {self.aktion}"
