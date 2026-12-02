@@ -77,9 +77,16 @@ class Artikel(models.Model):
 
 
 class Kostenart(models.Model):
-    """Kostenart. Die DB-Stufe wird in T-047/T-048 als Konfiguration ergänzt."""
+    """Kostenart mit genau einer DB-Stufe (T-048).
+
+    `stufe` ist vorläufig der Stufenname; T-047 ersetzt ihn durch die
+    konfigurierbare Stufe. `begruendung` hält die Antwort auf die Prüffrage
+    (siehe calc/stufen.py).
+    """
 
     name = models.CharField(max_length=100, unique=True)
+    stufe = models.CharField(max_length=50, blank=True, default="")
+    begruendung = models.TextField(blank=True, default="")
 
     class Meta:
         ordering = ("name",)
@@ -126,6 +133,9 @@ class Import(models.Model):
     zeilen_warnung = models.PositiveIntegerField(default=0)
     zeilen_fehler = models.PositiveIntegerField(default=0)
     kontrollsummen = models.JSONField(default=dict, blank=True)
+    zuordnung = models.JSONField(
+        default=dict, blank=True, help_text="Gewählte Spaltenzuordnung"
+    )
     uebernommen_am = models.DateTimeField(null=True, blank=True)
     zurueckgenommen_am = models.DateTimeField(null=True, blank=True)
 
