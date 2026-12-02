@@ -8,7 +8,14 @@ from django.shortcuts import get_object_or_404, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
-from apps.imports.models import Artikel, Datenzeile, Importzeile, Kanal, Periode
+from apps.imports.models import (
+    Artikel,
+    Datenzeile,
+    Importzeile,
+    Kanal,
+    Monatsreview,
+    Periode,
+)
 from calc.formeln import NV
 from calc.stufen import StufenFehler
 
@@ -364,6 +371,20 @@ def drilldown_quelle(request, pk):
             else "",
             "zurueck": request.GET.get("zurueck", ""),
         },
+    )
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET"])
+def monatsreview(request, pk=None):
+    """Monats-Review (T-078): das jüngste oder das der Periode `pk`."""
+    alle = Monatsreview.objects.select_related("periode")
+    review = get_object_or_404(alle, periode_id=pk) if pk is not None else alle.first()
+    return render(
+        request,
+        "reports/monatsreview.html",
+        {"review": review, "inhalt": review.inhalt if review else None, "alle": alle},
     )
 
 

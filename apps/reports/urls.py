@@ -16,6 +16,12 @@ urlpatterns = [
     path(
         "auswertung/quelle/<int:pk>/", views.drilldown_quelle, name="drilldown_quelle"
     ),
+    path("auswertung/monatsreview/", views.monatsreview, name="monatsreview"),
+    path(
+        "auswertung/monatsreview/<int:pk>/",
+        views.monatsreview,
+        name="monatsreview_periode",
+    ),
     path("auswertung/produkte/", views.produkte, name="produkte"),
     path(
         "auswertung/produkte.xlsx", views.produkte_xlsx_download, name="produkte_xlsx"

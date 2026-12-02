@@ -436,3 +436,24 @@ class Periodenabschluss(models.Model):
 
     def __str__(self):
         return f"{self.periode} {self.aktion}"
+
+
+class Monatsreview(models.Model):
+    """Monats-Review einer abgeschlossenen Periode (T-078), genau einer je Periode.
+
+    `inhalt` hält Kennzahlen, Abweichungen und Abstimmung; Beträge als Strings (kein float).
+    Erstellt vom Befehl ``monats_review``; mehrfaches Ausführen ändert nichts.
+    """
+
+    periode = models.OneToOneField(
+        Periode, on_delete=models.PROTECT, related_name="monatsreview"
+    )
+    erstellt = models.DateTimeField(auto_now_add=True)
+    inhalt = models.JSONField(default=dict)
+
+    class Meta:
+        ordering = ("-periode__jahr", "-periode__monat")
+        verbose_name_plural = "Monats-Reviews"
+
+    def __str__(self):
+        return f"Monats-Review {self.periode}"
