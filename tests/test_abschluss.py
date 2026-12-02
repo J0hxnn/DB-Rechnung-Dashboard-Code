@@ -7,14 +7,17 @@ from django.core.management.base import CommandError
 from django.db import transaction
 from django.test import TestCase
 
+from apps.imports import abschluss as abschluss_modul
 from apps.imports.abschluss import (
     AbschlussFehler,
     PeriodeAbgeschlossen,
     abschliessen,
+    abschlusshindernisse,
     abweichungen,
     gespeicherter_stand,
     ist_offen,
     pruefe_offen,
+    registriere_pruefung,
     wiederoeffnen,
 )
 from apps.imports.models import (
@@ -235,3 +238,30 @@ class AbschlussTest(TestCase):
     def test_ohne_nutzer_protokoll_ohne_namen(self):
         a = abschliessen(self.periode, None)
         self.assertEqual((a.nutzer, a.nutzer_name), (None, ""))
+
+    def test_registrierte_pruefung_kann_den_abschluss_blockieren(self):
+        def blockiert(periode):
+            return ["Ads: 5,00 € nicht zugeordnet."]
+
+        alt = list(abschluss_modul._PRUEFUNGEN)
+        self.addCleanup(
+            lambda: abschluss_modul._PRUEFUNGEN.__setitem__(slice(None), alt)
+        )
+        registriere_pruefung(blockiert)
+        registriere_pruefung(blockiert)  # doppeltes Anmelden zählt einmal
+        self.assertEqual(
+            abschlusshindernisse(self.periode), ["Ads: 5,00 € nicht zugeordnet."]
+        )
+        with self.assertRaisesMessage(AbschlussFehler, "nicht zugeordnet"):
+            abschliessen(self.periode, self.user)
+        self.assertTrue(ist_offen(self.periode))  # nichts gespeichert
+        self.assertEqual(Periodenabschluss.objects.count(), 0)
+
+    def test_pruefung_ohne_meldung_laesst_abschliessen(self):
+        alt = list(abschluss_modul._PRUEFUNGEN)
+        self.addCleanup(
+            lambda: abschluss_modul._PRUEFUNGEN.__setitem__(slice(None), alt)
+        )
+        registriere_pruefung(lambda periode: [])
+        abschliessen(self.periode, self.user)
+        self.assertFalse(ist_offen(self.periode))
