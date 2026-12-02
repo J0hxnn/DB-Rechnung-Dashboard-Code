@@ -35,7 +35,7 @@ class FehlermailTest(TestCase):
                 if isinstance(h, AdminEmailHandler) and h is not self.handler:
                     logger.removeHandler(h)
                     self.addCleanup(logger.addHandler, h)
-        get_user_model().objects.create_user(
+        self.nutzer = get_user_model().objects.create_user(
             "anna.nutzerin",
             email="anna.nutzerin@example.invalid",
             password="pw-Test-12345",
@@ -43,7 +43,7 @@ class FehlermailTest(TestCase):
 
     def _fehler(self):
         c = Client(raise_request_exception=False, HTTP_USER_AGENT="Geheimbrowser/1.0")
-        c.login(username="anna.nutzerin", password="pw-Test-12345")
+        c.force_login(self.nutzer)
         return c.post(
             "/kaputt/",
             {"kundenname": "Erika Mustermann", "email": "erika@example.invalid"},
