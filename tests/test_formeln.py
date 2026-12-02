@@ -65,6 +65,7 @@ class FormelkatalogTest(TestCase):
 class DivisionDurchNullTest(TestCase):
     def test_nv_ist_definierter_zustand(self):
         self.assertEqual(str(NV), "n. v.")
+        self.assertEqual(repr(NV), "NV")
         self.assertIs(NV, type(NV)())
         self.assertFalse(NV)
 
