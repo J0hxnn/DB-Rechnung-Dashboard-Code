@@ -1,0 +1,33 @@
+# AGENTS.md
+
+Controlling-Plattform (Deckungsbeitragsrechnung) für Greenbomb. Stack: Django 6.1, Python 3.14, PostgreSQL 18, HTMX, uv.
+
+## Befehle (alle im Repo-Root)
+- Setup: `uv sync --locked`
+- Prüfen: `uv run python manage.py check`
+- Tests: `uv run python manage.py test`
+- Lint: `uv run ruff check .` und `uv run ruff format --check .`
+- Migration anlegen: `uv run python manage.py makemigrations`
+- Migrationen fehlen? `uv run python manage.py makemigrations --check --dry-run`
+- Migration anwenden: `uv run python manage.py migrate`
+- calc/ ohne Django: `scripts/check_calc_no_django.sh`
+
+## Struktur
+- `config/` Settings, URLs
+- `apps/accounts`, `apps/imports`, `apps/reports` Django-Apps
+- `calc/` reine Rechenlogik, **kein `import django`**
+- `tests/fixtures/` einzige Stelle für `.xlsx`/`.csv` (nur synthetische Daten)
+
+## Harte Regeln
+- Geld nur als `Decimal`, nie `float`. Abnahme: centgenau wie die Excel.
+- Keine echten Daten im Repo (auch nicht in Fixtures, Tests, Logs). `data/` und `.env` sind ignoriert.
+- Migration im selben Commit wie die Modelländerung.
+- Rechenlogik: Test zuerst.
+- Ein Branch und ein PR je Aufgabe (Aufgaben-ID im Branch- und PR-Titel, z. B. `t-019-...`).
+- Keine Secrets im Code; Konfiguration über Umgebungsvariablen.
+
+## Merge-Regel (Ersatz für Branch-Schutz)
+GitHub Free schützt `main` in privaten Repos nicht technisch. Ersatzregel: Kein Direkt-Push auf `main`, Merge nur per PR und nur bei grüner CI (ab T-022). Bis die CI steht, gilt: Merge bei lokal grünen Tests, der Task Manager prüft nach dem Merge.
+
+## Aufgaben
+Texte und Prüfkriterien stehen im Aufgaben-Repo (TASKS.md); dort nichts committen.
