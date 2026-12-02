@@ -13,6 +13,7 @@
       </select>
       <button class="knopf" type="submit">Anzeigen</button>
       <a href="{% url 'ranglisten' %}?periode={{ periode }}">Ranglisten</a>
+      <a href="{% url 'produkte' %}?periode={{ periode }}">Produkte DB1/DB2</a>
       <a href="{% url 'plan_hochladen' %}">Plan hochladen</a>
       {% if periode %}<a class="knopf" href="{% url 'kennzahlen_xlsx' %}?periode={{ periode }}">Excel herunterladen</a>{% endif %}
     </form>

@@ -3,6 +3,10 @@ from django.urls import path
 from . import views, views_tabelle
 
 urlpatterns = [
+    path("auswertung/produkte/", views.produkte, name="produkte"),
+    path(
+        "auswertung/produkte.xlsx", views.produkte_xlsx_download, name="produkte_xlsx"
+    ),
     path("auswertung/kennzahlen.xlsx", views.kennzahlen_export, name="kennzahlen_xlsx"),
     path("auswertung/ranglisten.xlsx", views.ranglisten_xlsx, name="ranglisten_xlsx"),
     path("auswertung/plan/", views.plan_hochladen, name="plan_hochladen"),
