@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 import os
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 from .secrets import lese_geheimnis
 
@@ -86,15 +87,30 @@ WSGI_APPLICATION = "config.wsgi.application"
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-DATABASES = {
-    "default": {
+
+def _database_from_url(url: str) -> dict[str, object]:
+    """DATABASE_URL (postgres://user:pass@host:port/name) -> Django-Eintrag."""
+    u = urlparse(url)
+    if u.scheme not in ("postgres", "postgresql"):
+        raise ValueError("DATABASE_URL muss mit postgres:// beginnen")
+    return {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.environ.get("POSTGRES_DB", "db_rechnung"),
-        "USER": os.environ.get("POSTGRES_USER", "db_rechnung"),
-        "PASSWORD": lese_geheimnis("POSTGRES_PASSWORD", default=""),
-        "HOST": os.environ.get("POSTGRES_HOST", "127.0.0.1"),
-        "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+        "NAME": u.path.lstrip("/"),
+        "USER": unquote(u.username or ""),
+        "PASSWORD": unquote(u.password or ""),
+        "HOST": u.hostname or "127.0.0.1",
+        "PORT": str(u.port or 5432),
     }
+
+
+# Ohne DATABASE_URL: SQLite (lokal, kein Docker nötig). CI und Produktion: Postgres 18.
+_DATABASE_URL = lese_geheimnis(
+    "DATABASE_URL", default=""
+)  # enthält das Passwort: auch als DATABASE_URL_FILE
+DATABASES = {
+    "default": _database_from_url(_DATABASE_URL)
+    if _DATABASE_URL
+    else {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}
 }
 
 
@@ -122,7 +138,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = "en-us"
 
-TIME_ZONE = "UTC"
+TIME_ZONE = "Europe/Berlin"  # Regel für Zeitstempel: calc/zeit.py
 
 USE_I18N = True
 
