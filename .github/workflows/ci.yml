@@ -41,6 +41,7 @@ jobs:
         run: uv run python manage.py check --deploy --fail-level WARNING
       - run: scripts/check_calc_no_django.sh
       - run: scripts/check_no_data_files.sh
+      - run: scripts/check_no_float.sh
       - name: pip-audit (bekannte Sicherheitslücken in Abhängigkeiten)
         run: |
           uv export --locked --no-hashes --no-emit-project --format requirements-txt > /tmp/requirements-audit.txt

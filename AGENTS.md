@@ -36,6 +36,16 @@ GitHub Free schützt `main` in privaten Repos nicht technisch. Ersatzregel: Kein
 ## Aufgaben
 Texte und Prüfkriterien stehen im Aufgaben-Repo (TASKS.md); dort nichts committen.
 
+## Was die CI erzwingt (T-024)
+| Harte Regel | Prüfung |
+|---|---|
+| Geld nur `Decimal`, nie `float` | `scripts/check_no_float.sh`, `tests/test_datenmodell.py` (kein FloatField) |
+| Migration im selben Commit | `makemigrations --check --dry-run` |
+| Keine echten Daten, keine Secrets | `scripts/check_no_data_files.sh`, gitleaks über die Historie |
+| Ein PR = eine Aufgabe, ID im Titel | Workflow `pr-regeln` (Titel enthält `T-123`) |
+| Rechenlogik ohne Django | `scripts/check_calc_no_django.sh` |
+Nicht automatisch prüfbar (Review): „Test zuerst“, Screenshot bei Oberflächen, Doku aktualisiert (siehe PR-Vorlage).
+
 ## Abhängigkeiten und Sicherheitslücken (T-023)
 - Dependabot prüft wöchentlich Python-Pakete (uv), Docker-Images und GitHub Actions (`.github/dependabot.yml`).
 - Fristen für bekannte Sicherheitslücken: **kritisch innerhalb von 7 Tagen, hoch innerhalb von 30 Tagen** beheben (aktualisieren oder dokumentiert begründen).
