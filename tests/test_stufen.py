@@ -109,9 +109,12 @@ class PeriodeBlockiertTest(DjangoTestCase):
         self.assertIn("2026-11", str(ctx.exception))
 
     def test_periode_ok_wenn_zugeordnet_und_begruendet(self):
+        from apps.imports.models import Stufe
         from apps.imports.stufen import pruefe_periode
 
-        self.kostenart.stufe = "DB I"
+        self.kostenart.stufe = Stufe.objects.create(
+            name="DB I", reihenfolge=1, bezugsobjekt="artikel"
+        )
         self.kostenart.begruendung = GRUND
         self.kostenart.save()
         self.neu(1, self.kostenart)
@@ -145,5 +148,5 @@ class PeriodeBlockiertTest(DjangoTestCase):
     def test_kostenart_hat_genau_eine_stufe_als_einzelfeld(self):
         from apps.imports.models import Kostenart
 
-        self.assertEqual(Kostenart._meta.get_field("stufe").max_length, 50)
-        self.assertEqual(self.kostenart.stufe, "")
+        self.assertTrue(Kostenart._meta.get_field("stufe").many_to_one)
+        self.assertIsNone(self.kostenart.stufe)
