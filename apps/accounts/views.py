@@ -1,6 +1,9 @@
 from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.views import LoginView, PasswordChangeView
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import redirect
+from django.urls import reverse
 from django.utils.decorators import method_decorator
 from django.views.generic import TemplateView
 
@@ -46,3 +49,22 @@ class PasswortAendernView(PasswordChangeView):
             muss_passwort_aendern=False
         )
         return antwort
+
+
+@method_decorator(login_not_required, name="dispatch")
+class PasswortVergessenView(TemplateView):
+    """Kein Mailversand: Wer das Passwort vergessen hat, wendet sich an den Admin (T-135)."""
+
+    template_name = "accounts/passwort_vergessen.html"
+
+
+@login_not_required
+def admin_anmeldung(request):
+    """/admin/login/ hat keine eigene Anmeldung: Anonyme gehen auf /login/, Angemeldete ohne
+    Mitarbeiterstatus bekommen 403 (sonst gäbe es eine Weiterleitungsschleife)."""
+    if request.user.is_authenticated:
+        raise PermissionDenied
+    ziel = reverse("login")
+    if request.GET:
+        ziel += "?" + request.GET.urlencode(safe="/")
+    return redirect(ziel)
