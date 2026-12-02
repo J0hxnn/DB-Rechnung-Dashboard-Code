@@ -16,7 +16,8 @@ on:
         required: false
         default: true
         type: boolean
-permissions: read-all
+permissions:
+  contents: read
 jobs:
   pruefen:
     runs-on: ubuntu-latest

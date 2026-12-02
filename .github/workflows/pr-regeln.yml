@@ -3,7 +3,8 @@ name: pr-regeln
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
-permissions: read-all
+permissions:
+  contents: read
 jobs:
   titel:
     runs-on: ubuntu-latest
