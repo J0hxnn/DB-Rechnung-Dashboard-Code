@@ -178,6 +178,12 @@ PRODUKT_SORTIERUNG = {
     "db2_marge": lambda z: (
         z.db2_marge if z.db2_marge is not NV else Decimal("-Infinity")
     ),
+    "tacos": lambda z: z.tacos if z.tacos is not NV else Decimal("-Infinity"),
+    "poas": lambda z: z.poas if z.poas is not NV else Decimal("-Infinity"),
+    "break_even_roas": lambda z: (
+        z.break_even_roas if z.break_even_roas is not NV else Decimal("-Infinity")
+    ),
+    "roas": lambda z: z.roas if z.roas is not NV else Decimal("-Infinity"),
 }
 PRODUKT_SPALTEN = (
     ("produkt", "Produkt"),
@@ -188,6 +194,10 @@ PRODUKT_SPALTEN = (
     ("ads_geschluesselt", "Ads geschlüsselt"),
     ("db2", "DB2 (nach Ads)"),
     ("db2_marge", "DB2-Marge"),
+    ("tacos", "TACoS"),
+    ("poas", "POAS"),
+    ("break_even_roas", "Break-even-ROAS"),
+    ("roas", "ROAS"),
 )
 
 
