@@ -35,4 +35,5 @@ urlpatterns = [
         ),
     ),
     path("admin/", admin.site.urls),
+    path("import/", include("apps.imports.urls")),
 ]
