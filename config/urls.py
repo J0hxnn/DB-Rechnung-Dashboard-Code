@@ -17,13 +17,16 @@ Including another URLconf
 
 from django.contrib import admin
 from django.contrib.auth.decorators import login_not_required
+from django.contrib.auth.views import LogoutView
 from django.urls import include, path
 from django.views.generic import RedirectView
 
-from apps.accounts.views import DatenschutzView, SiteLoginView
+from apps.accounts.views import DatenschutzView, PasswortAendernView, SiteLoginView
 
 urlpatterns = [
     path("login/", SiteLoginView.as_view(), name="login"),
+    path("logout/", LogoutView.as_view(next_page="login"), name="logout"),
+    path("passwort/", PasswortAendernView.as_view(), name="passwort_aendern"),
     path("datenschutz/", DatenschutzView.as_view(), name="datenschutz"),
     path("", include("apps.reports.urls")),
     # Die Admin (Stammdatenpflege durch Superuser) hat keine eigene Login-Tür: /admin/login/ führt auf
