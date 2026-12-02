@@ -4,7 +4,7 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/opt/venv
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
 COPY . .
-RUN DJANGO_SETTINGS_MODULE=config.settings_prod DJANGO_SECRET_KEY=build-only \
+RUN DJANGO_SETTINGS_MODULE=config.settings_prod DJANGO_SECRET_KEY=build-only DJANGO_ALLOWED_HOSTS=build-only \
     /opt/venv/bin/python manage.py collectstatic --noinput
 
 FROM python:3.14-slim-bookworm

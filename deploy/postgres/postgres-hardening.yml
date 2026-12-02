@@ -1,0 +1,13 @@
+# T-040 Vorschlag für den DB-Dienst in der Compose-Datei (nicht eingespielt).
+services:
+  db:
+    image: postgres:18
+    command: ["postgres", "-c", "password_encryption=scram-sha-256", "-c", "listen_addresses=*"]
+    environment:
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_superuser_password
+    # KEINE ports: die DB ist nur im Compose-Netz erreichbar, nie auf dem Host.
+    secrets: [postgres_superuser_password]
+secrets:
+  postgres_superuser_password:
+    file: /srv/controlling/secrets/postgres_superuser_password   # außerhalb des Repos, chmod 600 (T-041)

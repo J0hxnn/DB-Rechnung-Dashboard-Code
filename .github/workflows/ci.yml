@@ -46,6 +46,8 @@ jobs:
         run: |
           uv export --locked --no-hashes --no-emit-project --format requirements-txt > /tmp/requirements-audit.txt
           uvx pip-audit -r /tmp/requirements-audit.txt --no-deps --disable-pip
+      - run: scripts/check_no_unsafe_output.sh
+      - run: scripts/check_sql.sh
   secrets:
     runs-on: ubuntu-latest
     steps:

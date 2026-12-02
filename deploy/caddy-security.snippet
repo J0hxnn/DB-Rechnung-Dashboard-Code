@@ -1,0 +1,6 @@
+# T-038 Vorschlag für den Site-Block (nicht eingespielt): Server-Header ohne Versionsangabe.
+# In den Site-Block der Plattform einfügen, dann `caddy validate` und Reload (Runbook T-039/Caddy).
+header {
+	-Server
+	-X-Powered-By
+}
