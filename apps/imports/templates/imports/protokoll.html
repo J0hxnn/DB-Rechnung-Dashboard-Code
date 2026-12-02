@@ -23,7 +23,7 @@
       <td><a href="{% url 'imports:vorschau' i.pk %}">{{ i.pk }}</a></td>
       <td class="links">{{ i.erstellt|date:"d.m.Y H:i" }}</td>
       <td class="links">{{ i.nutzer.get_username|default:"–" }}</td>
-      <td class="links">{{ i.datei_name }}</td>
+      <td class="links">{% if i.abruf_token %}<a href="{% url 'imports:originaldatei' i.abruf_token %}">{{ i.datei_name }}</a>{% else %}{{ i.datei_name }}{% endif %}</td>
       <td class="links" title="{{ i.datei_hash }}">{{ i.datei_hash|slice:":10" }}</td>
       <td class="links">{{ i.quelle }}</td>
       <td class="links">{{ i.vorlage|default:"–" }}</td>

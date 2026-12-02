@@ -8,6 +8,7 @@
 <div class="kopf-block">
 <span class="marke">Import · Schritt 2 von 2 · {{ imp.get_status_display }}</span>
 <h1>Vorschau: {{ imp.datei_name }}</h1>
+{% if imp.abruf_token %}<p><a href="{% url 'imports:originaldatei' imp.abruf_token %}">Originaldatei herunterladen</a></p>{% endif %}
 </div>
 <div class="kennzahlen">
   <div class="panel kennzahl"><span class="marke">ok</span><b>{{ imp.zeilen_ok }}</b></div>
