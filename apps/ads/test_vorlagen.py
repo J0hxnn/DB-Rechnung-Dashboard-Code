@@ -48,7 +48,7 @@ def _normalisiere(tabelle, datum):
         "plattform",
         "kampagne",
         "item_id",
-        "skus",
+        "sku_liste",
         "kosten",
     ]
     ergebnis = [kopf]
@@ -168,7 +168,7 @@ class VorlageAnwenden(Basis):
         self.assertEqual(werte["datum"], "2026-11-01")
         self.assertEqual(werte["plattform"], "Testmarkt")
         self.assertEqual(werte["kosten"], "11.04")
-        self.assertEqual(werte["skus"], "S1, S2")  # bereinigt, ohne Doppelte
+        self.assertEqual(werte["sku_liste"], "S1, S2")  # bereinigt, ohne Doppelte
 
     def test_meldungen_nennen_die_zeile_der_datei(self):
         imp = self.starte(TESTDATEI.replace('"2,96 €"', "abc"))
@@ -356,7 +356,7 @@ class Formular(Basis):
 class ItemMitSkuListe(Basis):
     """Eine Item-ID mit SKU-Liste in der Datei gilt als zugeordnet (Verteilung auf die SKUs: T-127)."""
 
-    KOPF = "Datum;Plattform;Kampagne;Item-ID;SKUs;Kosten\n"
+    KOPF = "Datum;Plattform;Kampagne;Item-ID;SKU-Liste;Kosten\n"
 
     def test_ohne_zuordnung_aber_mit_skuliste_kein_fehler(self):
         imp = self.starte(
@@ -364,7 +364,9 @@ class ItemMitSkuListe(Basis):
             vorlage="generisch",
         )
         self.assertEqual((imp.zeilen_ok, imp.zeilen_fehler), (1, 0))
-        self.assertEqual(imp.vorschau_zeilen.get().rohwerte["werte"]["skus"], "S1, S2")
+        self.assertEqual(
+            imp.vorschau_zeilen.get().rohwerte["werte"]["sku_liste"], "S1, S2"
+        )
 
     def test_ohne_zuordnung_und_ohne_skuliste_gibt_es_einen_hinweis(self):
         imp = self.starte(
@@ -377,4 +379,6 @@ class ItemMitSkuListe(Basis):
         imp = self.starte(
             self.KOPF + '01.11.2026;Otto;K;X;"a; b,, a ,";1,00\n', vorlage="generisch"
         )
-        self.assertEqual(imp.vorschau_zeilen.get().rohwerte["werte"]["skus"], "a, b")
+        self.assertEqual(
+            imp.vorschau_zeilen.get().rohwerte["werte"]["sku_liste"], "a, b"
+        )

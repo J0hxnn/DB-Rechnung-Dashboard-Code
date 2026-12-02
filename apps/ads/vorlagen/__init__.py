@@ -2,7 +2,8 @@
 
 Eine Vorlage übersetzt den Export einer Plattform in das generische Format des Ads-Imports
 (Kopfzeile in Zeile 1, Spalten wie in apps/ads/spalten.py):
-    datum;plattform;konto;kampagne;item_id;skus;klicks;impressionen;conversion_wert;kosten
+    datum;plattform;konto;kampagne;item_id;sku;sku_liste;klicks;impressionen;conversion_wert;kosten
+(sku: eine SKU je Zeile, sku_liste: mehrere SKUs der Plattform-Artikelnummer, kommagetrennt.)
 Feste Werte (z. B. die Plattform) setzt die Vorlage selbst; das Datum übergibt der Aufrufer
 (erster Tag des angegebenen Kalendermonats), weil diese Exporte kein Tagesdatum haben.
 

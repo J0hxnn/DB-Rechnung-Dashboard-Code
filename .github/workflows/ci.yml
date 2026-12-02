@@ -76,53 +76,102 @@ jobs:
         if: failure()
         run: docker compose -f compose.dev.yml logs --no-color
   compose-prod:
+    # Standard-Betrieb: hinter einem vorhandenen Caddy (hier nachgestellt wie Betreibers Proxy).
     runs-on: ubuntu-latest
     env:
       POSTGRES_PASSWORD: ci-only-pw
       DJANGO_SECRET_KEY: ci-only-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJKLMNOPQRSTUVWXYZ
-      DOMAIN: localhost
+      DOMAIN: controlling.greenbomb.shop
+      PROXY_NETZ: betreiber_proxy
+      PROXY_CADDY: betreiber-caddy
     steps:
       - uses: actions/checkout@v4
-      - name: Prod-Compose bauen und starten, wartet auf Healthchecks
+      - name: caddy validate für den Site-Block (und ein kaputter Block fällt durch)
         run: |
-          docker compose -f compose.prod.yml build
-          docker compose -f compose.prod.yml up -d --wait --wait-timeout 180
-      - name: migrate im Container
-        run: docker compose -f compose.prod.yml exec -T web python manage.py migrate --noinput
+          docker run --rm -v "$PWD/deploy/caddy:/etc/caddy:ro" caddy:2 caddy validate --config /etc/caddy/test-proxy.Caddyfile
+          mkdir kaputt
+          cp deploy/caddy/test-proxy.Caddyfile kaputt/
+          printf 'controlling.greenbomb.shop {\n\trequest_body {\n\t\tmax_size zwanzig\n\t}\n\treverse_proxy\n}\n' > kaputt/controlling.caddy
+          if docker run --rm -v "$PWD/kaputt:/etc/caddy:ro" caddy:2 caddy validate --config /etc/caddy/test-proxy.Caddyfile; then
+            echo "caddy validate hat einen kaputten Block akzeptiert" >&2; exit 1
+          fi
+      - name: Betreibers Caddy nachstellen (eigener Container im externen Proxy-Netz)
+        run: |
+          docker network create "$PROXY_NETZ"
+          docker run -d --name "$PROXY_CADDY" --network "$PROXY_NETZ" -v "$PWD/deploy/caddy:/etc/caddy:ro" \
+            caddy:2 caddy run --config /etc/caddy/test-proxy.Caddyfile
+      - name: Image bauen und mit deploy.sh ausrollen (migrate, stufen_anlegen, Healthcheck)
+        run: |
+          docker build -q -t db-rechnung-web:ci .
+          DEPLOY_DIR="$PWD" PULL=0 scripts/deploy.sh db-rechnung-web:ci 2>&1 | tee deploy.log
+          grep -q "^TRUSTED_PROXIES=$(docker inspect -f '{{ (index .NetworkSettings.Networks "'"$PROXY_NETZ"'").IPAddress }}' "$PROXY_CADDY")$" deploy.log
+      - name: Aufbau - nur db und web, kein Host-Port, eigenes Netz, externes Proxy-Netz, ohne Root
+        run: |
+          export WEB_IMAGE=db-rechnung-web:ci
+          docker compose -f compose.prod.yml config --format json > cfg.json
+          python3 - <<'PY'
+          import json, os
+          cfg = json.load(open("cfg.json"))
+          c = cfg["services"]
+          assert set(c) == {"db", "web"}, set(c)  # caddy nur mit Profil
+          assert not any(s.get("ports") for s in c.values()), "kein Dienst darf einen Port veröffentlichen"
+          assert set(c["db"]["networks"]) == {"intern"}
+          assert set(c["web"]["networks"]) == {"intern", "proxy"}
+          assert "controlling-web" in c["web"]["networks"]["proxy"]["aliases"]
+          assert cfg["networks"]["proxy"]["external"] is True
+          assert cfg["networks"]["proxy"]["name"] == os.environ["PROXY_NETZ"]
+          assert c["db"]["user"] == "postgres" and c["web"]["user"] == "10001:10001"
+          assert all(s["restart"] == "unless-stopped" for s in c.values())
+          assert c["web"]["depends_on"]["db"]["condition"] == "service_healthy"
+          print("Aufbau ok")
+          PY
+          export WEB_IMAGE=db-rechnung-web:ci
+          test "$(docker compose -f compose.prod.yml exec -T web id -u)" = "10001"
+          dbuid=$(docker compose -f compose.prod.yml exec -T db id -u)
+          echo "db läuft als uid $dbuid"
+          test "$dbuid" != "0"
+          docker compose -f compose.prod.yml --profile caddy config --services | sort | tr '\n' ' ' | grep -q "caddy db web"
       - name: stufen_anlegen ist idempotent (zweimal laufen lassen, nichts doppelt)
         run: |
+          export WEB_IMAGE=db-rechnung-web:ci
           dc="docker compose -f compose.prod.yml exec -T web python manage.py"
-          $dc stufen_anlegen | tee erster.txt
-          grep -q "Stufe angelegt" erster.txt
           $dc stufen_anlegen | tee zweiter.txt
           if grep -q "angelegt" zweiter.txt; then echo "zweiter Lauf hat etwas angelegt" >&2; exit 1; fi
           anzahl=$($dc shell -c "from apps.imports.models import Stufe, Kostenart; print(Stufe.objects.count(), Kostenart.objects.count())" | tail -1)
           echo "Stufen/Kostenarten: $anzahl"
-          test "$anzahl" = "$(grep -c 'Stufe angelegt' erster.txt) $(grep -c 'Kostenart angelegt' erster.txt)"
-      - name: Nur Caddy veröffentlicht Ports (80, 443), Neustart-Regel, Healthchecks
+          test "$anzahl" = "2 7"
+      - name: Ende zu Ende über den nachgestellten Caddy (Header, Größenlimit, echte Client-IP im Log)
         run: |
-          docker compose -f compose.prod.yml config --format json > cfg.json
-          python3 - <<'PY'
-          import json
-          c = json.load(open("cfg.json"))["services"]
-          assert set(c) == {"db", "web", "caddy"}, set(c)
-          assert not c["db"].get("ports") and not c["web"].get("ports"), "db/web dürfen keine Ports veröffentlichen"
-          pub = {(p["published"], p.get("protocol", "tcp")) for p in c["caddy"]["ports"]}
-          assert {("80", "tcp"), ("443", "tcp")} <= pub, pub
-          assert all(s["restart"] == "unless-stopped" for s in c.values())
-          assert "healthcheck" in c["db"] and c["web"]["depends_on"]["db"]["condition"] == "service_healthy"
-          assert c["caddy"]["depends_on"]["web"]["condition"] == "service_healthy"
-          assert any(v.endswith(":/data") for v in (f'{x["source"]}:{x["target"]}' for x in c["caddy"]["volumes"])), "/data muss auf einem Volume liegen"
-          print("ok", sorted(pub))
-          PY
-      - name: HTTPS über Caddy (Domain aus ENV), HTTP leitet um
-        run: |
-          code=$(curl --silent --insecure --retry 10 --retry-delay 2 --retry-connrefused -o /dev/null -w "%{http_code}" https://localhost/)
-          echo "HTTPS $code"
-          test "$code" -ge 200 && test "$code" -lt 500
-          redirect=$(curl --silent -o /dev/null -w "%{http_code}" http://localhost/)
-          echo "HTTP $redirect"
-          test "$redirect" = "308"
+          set -eu
+          export WEB_IMAGE=db-rechnung-web:ci
+          cat > klient.sh <<'SH'
+          set -eu
+          echo "KLIENT_IP=$(hostname -i | awk '{print $1}')"
+          u=https://controlling.greenbomb.shop
+          c="curl -sk --connect-to controlling.greenbomb.shop:443:betreiber-caddy:443 -c /tmp/j -b /tmp/j -H X-Forwarded-For:6.6.6.6"
+          $c -D /tmp/kopf -o /tmp/seite "$u/login/"
+          echo "SEITE $(head -1 /tmp/kopf | tr -d '\r')"
+          grep -i '^strict-transport-security' /tmp/kopf | tr -d '\r'
+          grep -i '^x-content-type-options' /tmp/kopf | tr -d '\r'
+          grep -iq '^server:' /tmp/kopf && echo "SERVERHEADER vorhanden" || echo "SERVERHEADER entfernt"
+          token=$(grep -o 'name="csrfmiddlewaretoken" value="[^"]*"' /tmp/seite | head -1 | sed 's/.*value="//; s/"$//')
+          $c -o /dev/null -w "LOGIN-POST %{http_code}\n" -e "$u/login/" --data-urlencode "csrfmiddlewaretoken=$token" --data-urlencode "username=gibtesnicht" --data-urlencode "password=falsch" "$u/login/"
+          head -c 21000000 /dev/zero > /tmp/gross
+          $c -o /dev/null -w "GROSS %{http_code}\n" -e "$u/login/" -H "Content-Type: application/octet-stream" --data-binary @/tmp/gross "$u/login/"
+          SH
+          docker run --rm --network "$PROXY_NETZ" -v "$PWD/klient.sh:/klient.sh:ro" curlimages/curl:8.11.1 sh /klient.sh | tee klient.txt
+          grep -q "^SEITE HTTP/2 200" klient.txt
+          grep -qi "^strict-transport-security: max-age=31536000; includeSubDomains" klient.txt
+          grep -qi "^x-content-type-options: nosniff" klient.txt
+          grep -q "^SERVERHEADER entfernt" klient.txt
+          grep -q "^LOGIN-POST 200" klient.txt
+          grep -q "^GROSS 413" klient.txt
+          klient=$(sed -n 's/^KLIENT_IP=//p' klient.txt)
+          docker compose -f compose.prod.yml logs --no-color web | grep 'ereignis=login_fehlgeschlagen' | tee sicherheitslog.txt
+          grep -q "ip=\"$klient\"" sicherheitslog.txt
+          caddyip=$(docker inspect -f '{{ (index .NetworkSettings.Networks "'"$PROXY_NETZ"'").IPAddress }}' "$PROXY_CADDY")
+          if grep -qE "ip=\"($caddyip|6.6.6.6)\"" sicherheitslog.txt; then echo "Log zeigt Caddy-IP oder gefälschte IP" >&2; exit 1; fi
+          echo "Client-IP im Log: $klient (nicht Caddy $caddyip, nicht gefälscht 6.6.6.6)"
       - name: Deploy- und Rollback-Probe
         run: scripts/rollback_probe.sh 2>&1 | tee rollback-probe.log
       - uses: actions/upload-artifact@v4
@@ -132,11 +181,65 @@ jobs:
           path: rollback-probe.log
       - name: Logs bei Fehler
         if: failure()
-        run: docker compose -f compose.prod.yml logs --no-color
+        run: |
+          docker compose -f compose.prod.yml logs --no-color || true
+          docker logs "$PROXY_CADDY" || true
+  compose-eigener-caddy:
+    # Fallback: eigener Caddy mit Profil caddy (80/443, Domain per ENV, /data auf Volume).
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ci-only-pw
+      DJANGO_SECRET_KEY: ci-only-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJKLMNOPQRSTUVWXYZ
+      DOMAIN: localhost
+      COMPOSE_PROFILES: caddy
+    steps:
+      - uses: actions/checkout@v4
+      - name: Proxy-Netz anlegen (die Datei verlangt es immer), bauen, ausrollen
+        run: |
+          docker network create proxy
+          docker build -q -t db-rechnung-web:ci .
+          DEPLOY_DIR="$PWD" PULL=0 scripts/deploy.sh db-rechnung-web:ci
+      - name: Nur Caddy veröffentlicht Ports (80, 443), /data auf Volume, feste Adresse
+        run: |
+          export WEB_IMAGE=db-rechnung-web:ci
+          docker compose -f compose.prod.yml config --format json > cfg.json
+          python3 - <<'PY'
+          import json
+          c = json.load(open("cfg.json"))["services"]
+          assert set(c) == {"db", "web", "caddy"}, set(c)
+          assert not c["db"].get("ports") and not c["web"].get("ports")
+          pub = {(p["published"], p.get("protocol", "tcp")) for p in c["caddy"]["ports"]}
+          assert {("80", "tcp"), ("443", "tcp")} <= pub, pub
+          assert any(x["target"] == "/data" and x["type"] == "volume" for x in c["caddy"]["volumes"])
+          assert c["caddy"]["depends_on"]["web"]["condition"] == "service_healthy"
+          print("ok", sorted(pub))
+          PY
+      - name: HTTPS über den eigenen Caddy, HTTP leitet um, echte Client-IP im Log
+        run: |
+          set -eu
+          export WEB_IMAGE=db-rechnung-web:ci
+          code=$(curl --silent --insecure --retry 10 --retry-delay 2 --retry-connrefused -o /dev/null -w "%{http_code}" https://localhost/)
+          echo "HTTPS $code"; test "$code" -ge 200 && test "$code" -lt 500
+          test "$(curl --silent -o /dev/null -w "%{http_code}" http://localhost/)" = "308"
+          projekt=$(docker compose -f compose.prod.yml ps -q caddy | xargs docker inspect -f '{{ index .Config.Labels "com.docker.compose.project" }}')
+          cat > klient.sh <<'SH'
+          set -eu
+          c="curl -sk --connect-to localhost:443:caddy:443 -c /tmp/j -b /tmp/j -H X-Forwarded-For:6.6.6.6"
+          token=$($c https://localhost/login/ | grep -o 'name="csrfmiddlewaretoken" value="[^"]*"' | head -1 | sed 's/.*value="//; s/"$//')
+          $c -o /dev/null -w "LOGIN-POST %{http_code}\n" -e https://localhost/login/ --data-urlencode "csrfmiddlewaretoken=$token" --data-urlencode "username=gibtesnicht" --data-urlencode "password=falsch" https://localhost/login/
+          SH
+          docker run --rm --network "${projekt}_intern" --ip 10.254.77.50 -v "$PWD/klient.sh:/klient.sh:ro" curlimages/curl:8.11.1 sh /klient.sh | tee klient.txt
+          grep -q "^LOGIN-POST 200" klient.txt
+          docker compose -f compose.prod.yml logs --no-color web | grep 'ereignis=login_fehlgeschlagen' | tee sicherheitslog.txt
+          grep -q 'ip="10.254.77.50"' sicherheitslog.txt
+          if grep -qE 'ip="(10.254.77.10|6.6.6.6)"' sicherheitslog.txt; then echo "Log zeigt Caddy-IP oder gefälschte IP" >&2; exit 1; fi
+      - name: Logs bei Fehler
+        if: failure()
+        run: docker compose -f compose.prod.yml logs --no-color || true
   image:
     # Nur auf main: Image bauen und mit dem Git-SHA nach GHCR schieben (privates Paket des Repos).
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [checks, compose, compose-prod, secrets]
+    needs: [checks, compose, compose-prod, compose-eigener-caddy, secrets]
     runs-on: ubuntu-latest
     permissions:
       contents: read

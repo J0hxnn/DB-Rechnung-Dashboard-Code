@@ -17,12 +17,12 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.imports import services
-from apps.imports.models import Import, Periode
+from apps.imports.models import Artikel, Import, Periode
 from apps.imports.services import ImportFehler
 from apps.imports.uploads import pruefe_upload, speichere_upload
 
 from .itemzuordnung import OffenesItem, zuordnungen_dict
-from .models import AdsKostensatz
+from .models import AdsKostensatz, ItemZuordnung
 from .periodenregel import dateiwarnungen
 from .periodisierung import (
     abgeschlossene_monate,
@@ -35,6 +35,10 @@ from .vorlagen import VORLAGEN, erkenne_vorlage
 
 NULL = Decimal(0)
 SUMMEN = ("summe_kosten", "summe_kosten_datei", "summe_klicks", "summe_impressionen")
+
+
+def bekannte_skus() -> set[str]:
+    return set(Artikel.objects.values_list("artikelnummer", flat=True))
 
 
 def periode_fuer(tag: dt.date) -> Periode:
@@ -90,7 +94,7 @@ def _warnungen(dateiname, monat, info):
     return texte
 
 
-def _pruefe_datei(tabelle, z, dateiname, zuordnungen=None):
+def _pruefe_datei(tabelle, z, dateiname, zuordnungen=None, skus=None):
     """Gemeinsamer Weg für Vorschau, Neuprüfung und Abstimmung: Vorlage, Prüfung, Kontrollsummen.
 
     `z` ist Import.zuordnung; Rückgabe (tabelle im generischen Format, Prüfergebnis, info).
@@ -107,6 +111,7 @@ def _pruefe_datei(tabelle, z, dateiname, zuordnungen=None):
         z.get("basis") or None,
         steuersatz,
         zuordnungen,
+        skus,
         monat=monat,
         dateiwarnungen=_warnungen(dateiname, monat, info),
         zeilennummern=info.get("zeilennummern"),
@@ -150,7 +155,7 @@ def starte_ads_import(
             "steuersatz": str(steuersatz) if steuersatz is not None else "",
         }
         tabelle, felder, erg, info = _pruefe_datei(
-            roh, z, dateiname, zuordnungen_dict()
+            roh, z, dateiname, zuordnungen_dict(), bekannte_skus()
         )
         z["felder"] = felder
         gueltig = _gueltige_werte(erg)
@@ -234,6 +239,24 @@ def kollidierende_importe(imp):
     return list(Import.objects.filter(pk__in=ids))
 
 
+def _lege_zuordnungen_an(imp):
+    """SKU-Angaben der Datei werden zur Item-Zuordnung (Plattform + Plattform-ID → Artikel)."""
+    for _, w in _zeilen_werte(imp):
+        if not w.get("zuordnung_anlegen"):
+            continue
+        artikel = Artikel.objects.get(artikelnummer=w["sku"])
+        zuordnung, _neu = ItemZuordnung.objects.get_or_create(
+            plattform=w["plattform"],
+            item_id=w["item_id"],
+            defaults={"artikel": artikel},
+        )
+        if zuordnung.artikel_id != artikel.pk:
+            raise ImportFehler(
+                f"{w['plattform']} {w['item_id']} ist inzwischen {zuordnung.artikel.artikelnummer} "
+                f"zugeordnet, die Datei nennt {w['sku']}."
+            )
+
+
 def uebernehme_ads(imp, modus=None):
     """Stufe 2 für Ads: alles oder nichts (läuft in der Transaktion von services.uebernehme)."""
     pruefe_tage_offen(dt.date.fromisoformat(w["datum"]) for _, w in _zeilen_werte(imp))
@@ -249,6 +272,7 @@ def uebernehme_ads(imp, modus=None):
         for alt in kollidierende_importe(imp):
             pruefe_tage_offen(tage_des_imports(alt))
             services._entferne_import(alt)
+    _lege_zuordnungen_an(imp)
     neu = [
         AdsKostensatz(
             datum=dt.date.fromisoformat(w["datum"]),
@@ -323,7 +347,11 @@ def neu_pruefen_ads(imp):
     art = "xlsx" if imp.datei_pfad.endswith(".xlsx") else "csv"
     tabelle = services.lese_tabelle(imp.datei_pfad, art)
     tabelle, _, erg, info = _pruefe_datei(
-        tabelle, imp.zuordnung or {}, imp.datei_name, zuordnungen_dict()
+        tabelle,
+        imp.zuordnung or {},
+        imp.datei_name,
+        zuordnungen_dict(),
+        bekannte_skus(),
     )
     services.schreibe_vorschau(
         imp,

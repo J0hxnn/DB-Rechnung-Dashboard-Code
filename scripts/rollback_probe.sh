@@ -5,7 +5,7 @@
 # aus .env.prod.example (in der CI gesetzt). Baut beide Images lokal, kein Pull.
 set -eu
 
-export COMPOSE_FILE=compose.prod.yml STATE_DIR="${STATE_DIR:-.deploy-probe}" PULL=0
+export COMPOSE_FILE=compose.prod.yml STATE_DIR="${STATE_DIR:-.deploy-probe}" PULL=0 DEPLOY_DIR="${DEPLOY_DIR:-$PWD}"
 dc() { docker compose -f "$COMPOSE_FILE" "$@"; }
 shell_kanal() { dc exec -T web python manage.py shell -c "$1"; }
 
