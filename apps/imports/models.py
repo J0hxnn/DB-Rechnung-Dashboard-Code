@@ -230,3 +230,47 @@ class Datenzeile(models.Model):
 
     def __str__(self):
         return f"{self.import_lauf_id}/{self.zeile_nr}"
+
+
+class Aenderung(models.Model):
+    """Änderungsprotokoll für Stammdaten und Gebührenregeln (T-107).
+
+    Eine Zeile je geändertem Feld: wer, wann, alter und neuer Wert (als Text,
+    Decimal exakt). Das Protokoll wird nur über apps/imports/protokoll.py
+    geschrieben und ist in der Oberfläche schreibgeschützt. Massenänderungen
+    per QuerySet.update() umgehen die Signale und sind für Stammdaten zu
+    vermeiden.
+    """
+
+    class Aktion(models.TextChoices):
+        ANGELEGT = "angelegt", "angelegt"
+        GEAENDERT = "geaendert", "geändert"
+        GELOESCHT = "geloescht", "gelöscht"
+
+    zeitpunkt = models.DateTimeField(auto_now_add=True, db_index=True)
+    nutzer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    nutzer_name = models.CharField(max_length=150, blank=True, default="")
+    modell = models.CharField(max_length=100)
+    objekt_id = models.CharField(max_length=64)
+    objekt_text = models.CharField(max_length=255, blank=True, default="")
+    aktion = models.CharField(max_length=10, choices=Aktion.choices)
+    feld = models.CharField(max_length=100)
+    alt = models.TextField(blank=True, default="")
+    neu = models.TextField(blank=True, default="")
+
+    class Meta:
+        ordering = ("-zeitpunkt", "-id")
+        verbose_name = "Änderung"
+        verbose_name_plural = "Änderungsprotokoll"
+        indexes = (
+            models.Index(fields=["modell", "objekt_id"], name="aenderung_objekt"),
+        )
+
+    def __str__(self):
+        return f"{self.zeitpunkt:%Y-%m-%d %H:%M} {self.modell} {self.feld}"
