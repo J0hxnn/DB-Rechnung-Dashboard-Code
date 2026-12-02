@@ -29,6 +29,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/venv/bin/python -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:8000/admin/login/')\""]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
     command: >
       sh -c "uv sync --locked &&
              uv run python manage.py migrate &&
