@@ -27,7 +27,7 @@ Login der Plattform: Passwort, bewusst ohne 2FA, zwei Nutzer. Datenquellen: Ware
 
 ## 4. Deploy und Rollback
 Alles in `docs/deploy.md`. Kurz:
-- **Deploy:** `scripts/deploy.sh ghcr.io/j0hxnn/db-rechnung-dashboard-code:<git-sha>`. Das Skript sichert zuerst die Datenbank (`pg_dump -Fc` nach `.deploy/dumps/`), zieht das Image, führt `migrate` und `stufen_anlegen` aus und startet mit `up -d --wait`. Schlägt der Healthcheck fehl, bricht es ab; die alte Version steht in `.deploy/vorher`.
+- **Deploy:** `scripts/deploy.sh ghcr.io/j0hxnn/db-rechnung-controlling:<git-sha>`. Das Skript sichert zuerst die Datenbank (`pg_dump -Fc` nach `.deploy/dumps/`), zieht das Image, führt `migrate` und `stufen_anlegen` aus und startet mit `up -d --wait`. Schlägt der Healthcheck fehl, bricht es ab; die alte Version steht in `.deploy/vorher`.
 - **Rollback:** ohne Migration `scripts/rollback.sh`; nach einer Migration `scripts/rollback.sh --restore-db` (spielt den Dump aus dem Deploy zurück). Die CI übt beides bei jedem PR (`scripts/rollback_probe.sh`).
 - **Caddy** läuft im selben Compose-Projekt; Änderungen am `Caddyfile` wirken mit `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile` ohne Neustart. Vorher `caddy validate`.
 - **Domain und Zertifikate:** `DOMAIN` in `.env`; Zertifikate liegen im Volume `caddy-data` (nie löschen, sonst Rate-Limit der CA). DNS A/AAAA muss auf den Server zeigen.

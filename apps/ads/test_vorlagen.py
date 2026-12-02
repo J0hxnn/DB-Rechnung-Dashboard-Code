@@ -96,9 +96,7 @@ class Periodenregel(SimpleTestCase):
 
     def test_zeitraum_im_dateinamen(self):
         self.assertEqual(
-            zeitraum_im_dateinamen(
-                "ay_sp_products-overviewaggregated_2026-10-27_2026-11-26_2026.xlsx"
-            ),
+            zeitraum_im_dateinamen("ay_export_2026-10-27_2026-11-26_2026.xlsx"),
             (date(2026, 10, 27), date(2026, 11, 26)),
         )
         self.assertIsNone(zeitraum_im_dateinamen("Otto_Ads20261202_artikel.csv"))

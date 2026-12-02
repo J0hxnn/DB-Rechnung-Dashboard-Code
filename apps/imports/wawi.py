@@ -13,7 +13,9 @@ Vorgänge (eine Zeile je Artikelposition eines Belegs):
   Prüfung als unbekannter Kanal gemeldet.
 - Betrag = Einzelpreis × Liefermenge, **brutto** (wie die Spalte SUMME der Excel), leer = 0; Menge = Liefermenge
   (leer = 0). Steuersatz = WAWI_UST_SATZ (die Excel rechnet mit einem Satz).
-- Artikel 1000 (Versand) zählt wie in der Excel weder in der Summe noch in der Liefermenge: Betrag 0, Menge 0.
+- Artikel 1000 (Versand): Betrag = Einzelpreis × Liefermenge (der Versanderlös zählt in jedem Monat im Umsatz
+  mit), aber Menge = 0 (der Versand zählt nicht in der Menge, wie die Summe der Spalte MENGE_Liefer der Excel). EK und Hinversand sind für 1000 immer 0
+  (vorgaenge_abgleich, stammdaten).
 - Die Auftragsnummer kann mehrere, durch Komma getrennte Nummern enthalten (externe und interne Nummer);
   sie wird unverändert gespeichert, die Zuordnung der Retouren teilt sie (apps/imports/wawi_eingaben.py).
 Retouren (Blatt „Retouren“: Datum, Auftragsnummer, Belegnummer, Artikelnummer, Menge):
@@ -150,15 +152,19 @@ def _zeile_vorgang(
     try:
         menge = _dezimal(hole("liefermenge")) or Decimal(0)
         preis = _dezimal(hole("einzelpreis")) or Decimal(0)
-        betrag, mengetext = _betrag_text(preis * menge), _zahl_text(menge)
+        betrag = _betrag_text(preis * menge)
+        # Der Versand (Artikel 1000) zählt im Umsatz, nicht in der Menge (Spalte MENGE_Liefer der Excel).
+        mengetext = (
+            "0"
+            if _text(hole("artikelnummer")) == ARTIKEL_VERSAND
+            else _zahl_text(menge)
+        )
     except FormatFehler:
         betrag = (
             _text(hole("einzelpreis")) or "?"
         )  # Prüfung meldet „kein gültiger Betrag“
         mengetext = _text(hole("liefermenge"))
     artikel = _text(hole("artikelnummer"))
-    if artikel == ARTIKEL_VERSAND:  # Versand zählt nicht (wie die Excel)
-        betrag, mengetext = "0.00", "0"
     return [
         _text(hole("auftragsnummer")),
         _text(hole("belegnummer")),
