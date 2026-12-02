@@ -1,0 +1,92 @@
+/* JoFlo 1.0 (Hausdesign), Werte aus systeme/joflo.md. Kein Inline-Style im HTML (CSP). */
+:root {
+  --canvas:#08090a; --panel:#101113; --panel-2:#16181a;
+  --ink:#f7f8f8; --ink-2:#b6bbc4; --mute:#8a8f98;
+  --linie:#23252a; --linie-stark:#34343a; --lichtkante:rgba(255,255,255,.07);
+  --akz:#faff69; --auf-akz:#0b0b0c; --akz-text:#faff69;
+  --fortschritt-farbe:#5a5e66; --akz-schatten:rgba(250,255,105,.30); --glow:rgba(250,255,105,.18);
+  --sans:system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif;
+  --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  --r-l:12px; --pill:9999px; --spalte:1080px; --band:clamp(46px,6vw,80px);
+  --kurve:cubic-bezier(.22,.61,.36,1);
+}
+:root[data-modus="hell"] {
+  --canvas:#ffffff; --panel:#f7f6f4; --panel-2:#f1efec;
+  --ink:#101113; --ink-2:#3f4045; --mute:#5f5d59;
+  --linie:#e5e3df; --linie-stark:#cfccc6; --lichtkante:transparent;
+  --akz-text:#101113; --fortschritt-farbe:#9a9791; --akz-schatten:rgba(120,124,60,.34); --glow:rgba(120,124,60,.20);
+}
+* { box-sizing:border-box; }
+html { scroll-padding-top:104px; }
+body { margin:0; background:var(--canvas); color:var(--ink); font-family:var(--sans);
+  font-size:17px; line-height:1.6; -webkit-font-smoothing:antialiased; }
+h1,h2,h3 { margin:0; letter-spacing:-.035em; line-height:1.06; font-weight:650; text-wrap:balance; }
+h1 { font-size:clamp(2rem,1.4rem + 2.4vw,3rem); }
+h2 { font-size:clamp(1.5rem,1.2rem + 1.3vw,2rem); }
+p { margin:0; }
+a { color:var(--akz-text); }
+:focus-visible { outline:2px solid var(--akz-text); outline-offset:3px; border-radius:4px; }
+.spalte { width:min(var(--spalte),100% - 2 * clamp(20px,5vw,48px)); margin-inline:auto; }
+header.kopf { position:sticky; top:0; z-index:30; background:var(--canvas); border-bottom:1px solid var(--linie); }
+.kopf-innen { display:flex; align-items:center; gap:12px; padding-block:12px; flex-wrap:wrap; }
+.wortmarke { font-weight:700; letter-spacing:-.03em; }
+.kopf-rechts { margin-left:auto; display:flex; gap:10px; align-items:center; }
+.modusknopf, .knopf { border:1px solid var(--linie); background:var(--panel); color:var(--ink); font:inherit;
+  font-size:.82rem; font-weight:600; padding:7px 14px; border-radius:var(--pill); cursor:pointer;
+  transition:transform .18s var(--kurve), box-shadow .22s var(--kurve); }
+.modusknopf:hover, .knopf:hover { transform:translateY(-2px); box-shadow:0 0 0 4px var(--glow); }
+.modusknopf:active, .knopf:active { transform:scale(.985); }
+.fortschritt { position:absolute; left:0; bottom:-1px; height:3px; width:0; background:var(--fortschritt-farbe); }
+.leiste { position:sticky; top:57px; z-index:29; background:var(--canvas); border-bottom:1px solid var(--linie); }
+.leiste-rollen { display:flex; gap:8px; overflow-x:auto; padding-block:11px; padding-inline-end:34px;
+  scrollbar-width:none; overscroll-behavior:contain; touch-action:pan-x pan-y; }
+.leiste-rollen::-webkit-scrollbar { display:none; }
+.leiste a { flex:0 0 auto; text-decoration:none; color:var(--mute); font-family:var(--mono); font-size:.7rem;
+  letter-spacing:.14em; text-transform:uppercase; border:1px solid var(--linie); padding:7px 13px;
+  border-radius:var(--pill); white-space:nowrap; }
+.leiste a:hover { color:var(--ink); border-color:var(--linie-stark); }
+.leiste a[aria-current="true"] { color:var(--ink); border-color:var(--akz); }
+section.band { padding-block:var(--band); border-top:1px solid var(--linie); }
+section.band:first-of-type { border-top:0; }
+.marke { font-family:var(--mono); font-size:.72rem; letter-spacing:.2em; text-transform:uppercase; color:var(--mute); }
+.kopf-block { display:grid; gap:13px; max-width:64ch; margin-bottom:30px; }
+.lead { color:var(--ink-2); max-width:62ch; }
+.panel { background:var(--panel); border:1px solid var(--linie); border-radius:var(--r-l);
+  padding:clamp(18px,2.2vw,26px); box-shadow:inset 0 1px 0 var(--lichtkante); }
+.chip { display:inline-block; background:var(--akz); color:var(--auf-akz); border-radius:var(--pill);
+  padding:2px 10px; font-size:.75rem; font-weight:650; }
+.huelle { overflow-x:auto; }
+table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+caption { text-align:left; padding-bottom:12px; }
+th { font-family:var(--mono); font-size:.7rem; font-weight:500; letter-spacing:.14em; text-transform:uppercase;
+  color:var(--mute); text-align:right; padding:8px 12px; border-bottom:1px solid var(--linie-stark); }
+th:first-child, td:first-child { text-align:left; }
+td { text-align:right; padding:10px 12px; border-bottom:1px solid var(--linie); white-space:nowrap; }
+td:first-child { white-space:normal; }
+tbody tr { transition:background .2s var(--kurve); }
+tbody tr:hover { background:var(--panel-2); box-shadow:inset 3px 0 0 var(--akz); }
+tr.negativ td { font-weight:700; }
+.leer, .blockiert { color:var(--ink-2); }
+.blockiert { border:1px solid var(--akz); border-radius:var(--r-l); padding:18px; background:var(--panel); }
+:root[data-modus="hell"] .blockiert { border-width:3px; }
+form.periode { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+select { font:inherit; background:var(--panel); color:var(--ink); border:1px solid var(--linie-stark);
+  border-radius:var(--pill); padding:7px 14px; }
+@media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; } }
+
+/* Kennzahlenkarten (T-073) */
+.raster-3 { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+@media (max-width:860px) { .raster-3 { grid-template-columns:1fr; } }
+.kpi { transition:box-shadow .26s var(--kurve), border-color .26s var(--kurve); }
+.kpi:hover { box-shadow:inset 0 1px 0 var(--lichtkante), 0 18px 34px -14px var(--akz-schatten); border-color:var(--linie-stark); }
+.kpi.hervor { border:1px solid var(--akz); }
+:root[data-modus="hell"] .kpi.hervor { border-width:3px; }
+.zahl { font-size:clamp(1.7rem,1.2rem + 1.6vw,2.4rem); font-weight:700; letter-spacing:-.04em; font-variant-numeric:tabular-nums; margin-block:6px 14px; }
+dl { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; margin:0; font-size:.9rem; font-variant-numeric:tabular-nums; }
+dt { color:var(--mute); }
+dd { margin:0; text-align:right; color:var(--ink-2); }
+
+/* Diagramme (T-076) */
+.diagramm { position:relative; height:clamp(260px,40vw,380px); margin-block:18px; }
+details.werte { margin-top:10px; }
+details.werte summary { cursor:pointer; color:var(--mute); font-family:var(--mono); font-size:.72rem; letter-spacing:.14em; text-transform:uppercase; }

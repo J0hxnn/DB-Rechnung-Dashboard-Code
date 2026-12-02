@@ -36,6 +36,47 @@ MAILERS["default"] = {  # django-stubs typisiert MAILERS (noch) zu eng
     "OPTIONS": {"host": os.environ.get("EMAIL_HOST", "localhost")},  # type: ignore[dict-item]
 }
 
+# Statische Dateien liefert die App selbst (WhiteNoise); der vorhandene Caddy leitet nur weiter.
+_i = MIDDLEWARE.index("django.middleware.security.SecurityMiddleware")
+MIDDLEWARE.insert(_i + 1, "whitenoise.middleware.WhiteNoiseMiddleware")
+STATIC_ROOT = BASE_DIR / "staticfiles"
+_CSRF_EXTRA = [
+    o for o in os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o
+]
+
+
+# --- Fehlermails (T-084) ---
+# ADMINS aus DJANGO_ADMINS (kommagetrennte Adressen); der Versand läuft über den SMTP-Eintrag
+# oben (T-104). Version im Betreff: APP_VERSION (Git-SHA) setzt der Deploy.
+ADMINS = [
+    a.strip() for a in os.environ.get("DJANGO_ADMINS", "").split(",") if a.strip()
+]
+SERVER_EMAIL = os.environ.get("SERVER_EMAIL", "controlling@localhost")
+EMAIL_SUBJECT_PREFIX = f"[Controlling {os.environ.get('APP_VERSION', 'ohne-Version')}] "
+DEFAULT_EXCEPTION_REPORTER_FILTER = "config.fehlermail.OhneVariablenFilter"
+
+_log = globals().get("LOGGING") or {"version": 1, "disable_existing_loggers": False}
+LOGGING = {
+    **_log,
+    "filters": {
+        **_log.get("filters", {}),
+        "require_debug_false": {"()": "django.utils.log.RequireDebugFalse"},
+    },
+    "handlers": {
+        **_log.get("handlers", {}),
+        "mail_admins": {
+            "level": "ERROR",
+            "class": "config.fehlermail.OhneRequestAdminEmailHandler",
+            "filters": ["require_debug_false"],
+        },
+        "fehler_konsole": {"level": "ERROR", "class": "logging.StreamHandler"},
+    },
+    "loggers": {
+        **_log.get("loggers", {}),
+        "django": {"handlers": ["fehler_konsole", "mail_admins"], "level": "INFO"},
+    },
+}
+
 
 # --- Security-Header (T-038) ---
 # CSP mit Djangos eingebauter Middleware. Skripte und Styles nur von der eigenen Herkunft
@@ -85,4 +126,6 @@ CSRF_COOKIE_SECURE = True
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_PATH = "/"
 CSRF_COOKIE_DOMAIN = None
-CSRF_TRUSTED_ORIGINS = [f"https://{h}" for h in ALLOWED_HOSTS if not h.startswith(".")]
+CSRF_TRUSTED_ORIGINS = sorted(
+    {f"https://{h}" for h in ALLOWED_HOSTS if not h.startswith(".")} | set(_CSRF_EXTRA)
+)

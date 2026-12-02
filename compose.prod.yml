@@ -1,0 +1,67 @@
+# Produktion auf dem eigenen Server mit eigenem Caddy (HTTPS automatisch, Domain per ENV).
+# Nur caddy veröffentlicht Ports (80, 443); db und web sind nur im internen Netz erreichbar.
+# Geheimnisse stehen in .env (nicht im Repo), Vorlage: .env.prod.example
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-db_rechnung}
+      POSTGRES_USER: ${POSTGRES_USER:-db_rechnung}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  web:
+    image: ${WEB_IMAGE:-db-rechnung-web:local}
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-db_rechnung}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-db_rechnung}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY fehlt}
+      DJANGO_ALLOWED_HOSTS: ${DOMAIN:?DOMAIN fehlt}
+      DJANGO_CSRF_TRUSTED_ORIGINS: https://${DOMAIN}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import os, urllib.request as u, urllib.error as e
+          h = os.environ["DJANGO_ALLOWED_HOSTS"].split(",")[0]
+          r = u.Request("http://127.0.0.1:8000/", headers={"Host": h, "X-Forwarded-Proto": "https"})
+          try:
+              u.urlopen(r)
+          except e.HTTPError as x:
+              raise SystemExit(x.code >= 500)
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN fehlt}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,54 @@
+# T-082: Restore-Probe. Manuell und wöchentlich. Synthetische Demodaten, kein Zugriff auf Produktion.
+name: restore-probe
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/restore_probe.sh
+      - scripts/backup.sh
+      - .github/workflows/restore-probe.yml
+  schedule:
+    - cron: "17 3 * * 1"   # montags 03:17 UTC
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: db_rechnung
+          POSTGRES_USER: db_rechnung
+          POSTGRES_PASSWORD: probe-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U db_rechnung"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://db_rechnung:probe-only@127.0.0.1:5432/db_rechnung
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install 3.14
+      - run: uv sync --locked
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq restic
+      - run: uv run python manage.py migrate
+      - run: uv run python manage.py seed_demo
+      - name: Backup, Restore und Vergleich
+        env:
+          DB_USER: db_rechnung
+          DB_NAME: db_rechnung
+          PROTOKOLL: restore-protokoll.md
+        run: |
+          export DB_CONTAINER="$(docker ps --filter ancestor=postgres:18 --format '{{.ID}}' | head -1)"
+          scripts/restore_probe.sh
+      - name: Protokoll in die Zusammenfassung
+        if: always()
+        run: '[ -f restore-protokoll.md ] && cat restore-protokoll.md >> "$GITHUB_STEP_SUMMARY" || true'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: restore-protokoll
+          path: restore-protokoll.md
+          if-no-files-found: warn

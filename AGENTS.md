@@ -23,8 +23,9 @@ Controlling-Plattform (Deckungsbeitragsrechnung) für Greenbomb. Stack: Django 6
 
 ## Harte Regeln
 - Geld nur als `Decimal`, nie `float`. Abnahme: centgenau wie die Excel.
-- Keine echten Daten im Repo (auch nicht in Fixtures, Tests, Logs). `data/` und `.env` sind ignoriert.
-- Migration im selben Commit wie die Modelländerung.
+- Keine echten Daten im Repo (auch nicht in Fixtures, Tests, Logs). `data/`, `Input/`, `.env` und alle `.xlsx/.xls/.xlsm/.csv` außerhalb von `tests/fixtures/` sind ignoriert und werden von Hook und CI abgelehnt.
+- `pre-commit install` ist Pflicht (einmal je Klon). Commits nur mit expliziten Pfaden, nie `git add -A` oder `git add .`.
+- Migration im selben Commit wie die Modelländerung. Die CI (`makemigrations --check`) macht PRs ohne Migration rot; der Deploy führt `migrate` vor dem Start der neuen Version aus (T-026).
 - Rechenlogik: Test zuerst.
 - Ein Branch und ein PR je Aufgabe (Aufgaben-ID im Branch- und PR-Titel, z. B. `t-019-...`).
 - Keine Secrets im Code; Konfiguration über Umgebungsvariablen.
@@ -34,3 +35,18 @@ GitHub Free schützt `main` in privaten Repos nicht technisch. Ersatzregel: Kein
 
 ## Aufgaben
 Texte und Prüfkriterien stehen im Aufgaben-Repo (TASKS.md); dort nichts committen.
+
+## Was die CI erzwingt (T-024)
+| Harte Regel | Prüfung |
+|---|---|
+| Geld nur `Decimal`, nie `float` | `scripts/check_no_float.sh`, `tests/test_datenmodell.py` (kein FloatField) |
+| Migration im selben Commit | `makemigrations --check --dry-run` |
+| Keine echten Daten, keine Secrets | `scripts/check_no_data_files.sh`, gitleaks über die Historie |
+| Ein PR = eine Aufgabe, ID im Titel | Workflow `pr-regeln` (Titel enthält `T-123`) |
+| Rechenlogik ohne Django | `scripts/check_calc_no_django.sh` |
+Nicht automatisch prüfbar (Review): „Test zuerst“, Screenshot bei Oberflächen, Doku aktualisiert (siehe PR-Vorlage).
+
+## Abhängigkeiten und Sicherheitslücken (T-023)
+- Dependabot prüft wöchentlich Python-Pakete (uv), Docker-Images und GitHub Actions (`.github/dependabot.yml`).
+- Fristen für bekannte Sicherheitslücken: **kritisch innerhalb von 7 Tagen, hoch innerhalb von 30 Tagen** beheben (aktualisieren oder dokumentiert begründen).
+- `pip-audit` läuft als CI-Schritt über `uv.lock`; ein Fund macht die CI rot.

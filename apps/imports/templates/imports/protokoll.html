@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titel %}Import-Protokoll · Controlling{% endblock %}
+{% block inhalt %}
+<link rel="stylesheet" href="{% static 'import.css' %}">
+<section class="band"><div class="spalte">
+  {% include "imports/_nachrichten.html" %}
+  <div class="kopf-block">
+    <span class="marke">Nachweis</span>
+    <h1>Import-Protokoll</h1>
+  </div>
+  <p class="aktionen"><a class="knopf" href="{% url 'imports:hochladen' %}">Neue Datei hochladen</a></p>
+  <div class="panel"><div class="huelle">
+  <table>
+    <thead><tr>
+      <th>Nr</th><th class="links">Zeitpunkt</th><th class="links">Nutzer</th><th class="links">Datei</th><th class="links">Hash</th>
+      <th class="links">Quelle</th><th class="links">Vorlage</th><th class="links">Periode</th><th class="links">Status</th>
+      <th>ok</th><th>Warn.</th><th>Fehler</th><th>Umsatz netto</th><th>Kosten</th>
+    </tr></thead>
+    <tbody>
+    {% for i in importe %}
+    <tr>
+      <td><a href="{% url 'imports:vorschau' i.pk %}">{{ i.pk }}</a></td>
+      <td class="links">{{ i.erstellt|date:"d.m.Y H:i" }}</td>
+      <td class="links">{{ i.nutzer.get_username|default:"–" }}</td>
+      <td class="links">{% if i.abruf_token %}<a href="{% url 'imports:originaldatei' i.abruf_token %}">{{ i.datei_name }}</a>{% else %}{{ i.datei_name }}{% endif %}</td>
+      <td class="links" title="{{ i.datei_hash }}">{{ i.datei_hash|slice:":10" }}</td>
+      <td class="links">{{ i.quelle }}</td>
+      <td class="links">{{ i.vorlage|default:"–" }}</td>
+      <td class="links">{{ i.periode }} · {{ i.kanal }}</td>
+      <td class="links"><span class="zustand">{{ i.get_status_display }}</span></td>
+      <td>{{ i.zeilen_ok }}</td>
+      <td>{{ i.zeilen_warnung }}</td>
+      <td>{{ i.zeilen_fehler }}</td>
+      <td>{{ i.kontrollsummen.summe_umsatz_netto }}</td>
+      <td>{{ i.kontrollsummen.summe_kosten }}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="14" class="leer links">Noch keine Importe.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div></div>
+</div></section>
+{% endblock %}

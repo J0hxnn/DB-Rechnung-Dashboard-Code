@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 import os
+from datetime import timedelta
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
@@ -48,9 +49,12 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "axes",
     "apps.accounts",
     "apps.imports",
     "apps.reports",
+    "apps.ads",
+    "apps.pflege",
 ]
 
 MIDDLEWARE = [
@@ -59,8 +63,12 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.auth.middleware.LoginRequiredMiddleware",
+    "apps.imports.middleware.AktuellerNutzerMiddleware",
+    "apps.accounts.middleware.PasswortWechselErzwingenMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "axes.middleware.AxesMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -117,15 +125,25 @@ DATABASES = {
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
 
+# Passwoerter nur mit Argon2id (T-031). Django-Standard: 100 MiB, 2 Durchlaeufe, 8 Threads,
+# also mindestens so stark wie die OWASP-Empfehlung (19 MiB, 2 Durchlaeufe, 1 Thread).
+PASSWORD_HASHERS = ["django.contrib.auth.hashers.Argon2PasswordHasher"]
+
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
     },
     {
         "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        # Kein 2FA, daher strenger als NIST-Minimum (8): 15 Zeichen (T-029).
+        # Keine Zusammensetzungsregeln, kein Ablauf.
+        "OPTIONS": {"min_length": 15},
     },
     {
         "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
+    },
+    {
+        "NAME": "apps.accounts.validators.GeleaktepasswoerterValidator",
     },
     {
         "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
@@ -149,6 +167,10 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = "static/"
+STATICFILES_DIRS = [BASE_DIR / "static"]  # gemeinsames JoFlo-Gerüst (joflo.css/js)
+
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "/"
 
 
 # Email
@@ -157,5 +179,79 @@ STATIC_URL = "static/"
 MAILERS = {
     "default": {
         "BACKEND": "django.core.mail.backends.console.EmailBackend",
+    },
+}
+
+
+# --- Brute-Force-Schutz (T-032, django-axes) ---------------------------------
+# Gezaehlt wird je Benutzername UND je IP getrennt: Wer einen von beiden ueberschreitet,
+# wird gesperrt. Schwellwerte: 10 Fehlversuche, Sperre 30 Minuten; Fehlversuche werden nach
+# erfolgreichem Login zurueckgesetzt. Entsperren sofort per Befehl:
+#   manage.py axes_reset_username <name>   |   manage.py axes_reset_ip <ip>   |   manage.py axes_reset
+AUTHENTICATION_BACKENDS = [
+    "axes.backends.AxesStandaloneBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
+AXES_FAILURE_LIMIT = 10
+AXES_COOLOFF_TIME = timedelta(minutes=30)
+AXES_LOCKOUT_PARAMETERS = ["username", "ip_address"]
+AXES_RESET_ON_SUCCESS = True
+# T-033: gesperrt sieht aus wie falsches Passwort (gleiche Seite, gleicher Statuscode).
+AXES_LOCKOUT_CALLABLE = "apps.accounts.lockout.gesperrt_wie_falsches_passwort"
+# Hinter Caddy (ein Proxy): Client-IP aus dem letzten X-Forwarded-For-Eintrag (siehe clientip.py).
+AXES_CLIENT_IP_CALLABLE = "apps.accounts.clientip.client_ip"
+
+# Datenimport (T-059)
+# Uploads liegen außerhalb jedes Web-Verzeichnisses (kein MEDIA_ROOT, kein static).
+IMPORT_UPLOAD_DIR = Path(
+    os.environ.get("IMPORT_UPLOAD_DIR", str(BASE_DIR / "data" / "uploads"))
+)
+IMPORT_MAX_UPLOAD_BYTES = int(
+    os.environ.get("IMPORT_MAX_UPLOAD_BYTES", str(20 * 1024 * 1024))
+)
+# Grenze für die entpackte Größe einer xlsx (Zip-Bomb-Schutz).
+IMPORT_MAX_UNPACKED_BYTES = int(
+    os.environ.get("IMPORT_MAX_UNPACKED_BYTES", str(200 * 1024 * 1024))
+)
+IMPORT_MAX_ZIP_MEMBERS = 2000
+
+# --- Sicherheits-Protokoll (T-042) ---
+MIDDLEWARE += ["apps.accounts.security_log.SecurityLogMiddleware"]
+CSRF_FAILURE_VIEW = "apps.accounts.security_log.csrf_failure"
+
+_SECURITY_LOG_FILE = os.environ.get(
+    "SECURITY_LOG_FILE", ""
+)  # z. B. /var/log/controlling/security.log
+_SECURITY_HANDLERS = ["security_console"] + (
+    ["security_file"] if _SECURITY_LOG_FILE else []
+)
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"security": {"format": "%(asctime)s %(message)s"}},
+    "handlers": {
+        "security_console": {"class": "logging.StreamHandler", "formatter": "security"},
+        # Aufbewahrung 90 Tage, danach löscht die Rotation die älteste Datei (T-042).
+        **(
+            {
+                "security_file": {
+                    "class": "logging.handlers.TimedRotatingFileHandler",
+                    "filename": _SECURITY_LOG_FILE,
+                    "when": "midnight",
+                    "backupCount": 90,
+                    "formatter": "security",
+                    "encoding": "utf-8",
+                }
+            }
+            if _SECURITY_LOG_FILE
+            else {}
+        ),
+    },
+    "loggers": {
+        "security": {
+            "handlers": _SECURITY_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        }
     },
 }

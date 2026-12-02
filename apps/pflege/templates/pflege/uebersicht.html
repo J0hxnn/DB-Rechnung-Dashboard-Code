@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block titel %}Stammdaten pflegen · Controlling{% endblock %}
+{% block inhalt %}
+<section class="band"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Pflege</span>
+    <h1>Stammdaten pflegen</h1>
+    <p class="lead">Jede Änderung wird im Änderungsprotokoll festgehalten.</p>
+  </div>
+  <div class="panel"><ul>
+    {% for s in seiten %}<li><a href="{% url 'pflege:liste' s.slug %}">{{ s.titel }}</a></li>{% endfor %}
+  </ul></div>
+</div></section>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load zahlen %}
+{% block titel %}Plan hochladen · Controlling{% endblock %}
+{% block inhalt %}
+<section class="band"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Auswertung · Plan</span>
+    <h1>Plandaten hochladen</h1>
+    <p class="lead">Eine Zeile je Periode und Kennzahl. Spalten: <strong>Periode</strong> (JJJJ-MM), <strong>Kennzahl</strong>, <strong>Plan</strong>. Quoten in Prozent (60 steht für 60 %). Vorhandene Planwerte werden überschrieben. Enthält die Datei einen Fehler, wird nichts übernommen.</p>
+  </div>
+  {% if ergebnis %}
+  <div class="panel hervor" role="status">
+    <h2>Plan übernommen</h2>
+    <p>{{ ergebnis.neu }} neu, {{ ergebnis.geaendert }} geändert, {{ ergebnis.unveraendert }} unverändert.</p>
+    <p><a href="{% url 'startseite' %}">Zu den Kennzahlen</a></p>
+  </div>
+  {% endif %}
+  {% if fehler %}
+  <div class="blockiert" role="alert">
+    <h2>Nichts übernommen</h2>
+    <ul>{% for f in fehler %}<li>{% if f.zeile %}Zeile {{ f.zeile }}: {% endif %}{{ f.text }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  <form method="post" enctype="multipart/form-data" class="panel">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <label for="{{ form.datei.id_for_label }}">{{ form.datei.label }}</label>
+    {{ form.datei }}
+    {% for f in form.datei.errors %}<div class="blockiert">{{ f }}</div>{% endfor %}
+    <p><button class="knopf" type="submit">Plan hochladen</button></p>
+  </form>
+</div></section>
+{% endblock %}

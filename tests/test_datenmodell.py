@@ -6,7 +6,7 @@ from django.db import models
 from django.test import TestCase
 from django.utils import timezone
 
-PROJEKT_APPS = ("accounts", "imports", "reports")
+PROJEKT_APPS = ("accounts", "imports", "reports", "ads")
 
 
 def projekt_modelle():
