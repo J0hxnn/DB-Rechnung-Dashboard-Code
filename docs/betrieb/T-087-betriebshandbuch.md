@@ -35,7 +35,7 @@ Alles in `docs/deploy.md`. Kurz:
 ## 5. Konfiguration und Geheimnisse
 - `.env` auf dem Server (Vorlage `.env.prod.example`), **nicht im Repo**, Rechte 600, Kopie im Passwortmanager (T-086). Ablauf bei Leak: `docs/betrieb/T-041-secrets.md`.
 - Wichtige Variablen: `DOMAIN`, `POSTGRES_PASSWORD`, `DJANGO_SECRET_KEY`. Optional: `DJANGO_ADMINS` (Adressen für Fehlermails, T-084), `APP_VERSION` (Git-SHA im Mailbetreff), `IMPRESSUM_URL`, `DATENSCHUTZ_VERANTWORTLICHER`, `DATENSCHUTZ_STANDORT_TEXT`, `SECURITY_LOG_FILE`.
-- **Client-IP:** Hinter Caddy sieht Django zunächst nur die Proxy-Adresse. `TRUSTED_PROXIES` (Adresse des Caddy im Docker-Netz, kommagetrennt) lässt die Plattform die echte IP aus `X-Forwarded-For` nehmen; sie wirkt auf Kontosperre und Sicherheitsprotokoll. OFFEN: Wert setzen (feste Adresse oder Netz im Compose), bevor Nutzer produktiv arbeiten.
+- **Client-IP:** Hinter Caddy sieht Django zunächst nur die Proxy-Adresse. `TRUSTED_PROXIES` (Netze in CIDR-Schreibweise, kommagetrennt; Standard in `compose.prod.yml`: `172.16.0.0/12`, die Docker-Netze; PR #138) lässt die Plattform die echte IP aus `X-Forwarded-For` nehmen. Mehrere Proxys hintereinander werden übersprungen, was ein Client vorn in den Header schreibt, zählt nie. Die IP wirkt auf Kontosperre und Sicherheitsprotokoll. Läuft ein vorgeschalteter Caddy in einem anderen Netz, den Wert in `.env` anpassen.
 
 ## 6. Backup und Restore
 - Plan und Zuständigkeit: `docs/betrieb/T-080-datensicherungsplan.md` (täglich verschlüsselt außerhalb des Servers, 30 Tage täglich, 12 Monate monatlich; Schlüssel zusätzlich im Passwortmanager). Skript: `scripts/backup.sh` (restic, DB-Dump plus Uploads), Hinweise: `docs/betrieb/T-081-backup.md`.
