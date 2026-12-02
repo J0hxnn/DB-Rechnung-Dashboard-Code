@@ -3,6 +3,7 @@
 import os
 
 from django.core.exceptions import ImproperlyConfigured
+from django.utils.csp import CSP
 
 from .secrets import lese_geheimnis
 from .settings import *
@@ -34,3 +35,26 @@ MAILERS["default"] = {  # django-stubs typisiert MAILERS (noch) zu eng
     "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
     "OPTIONS": {"host": os.environ.get("EMAIL_HOST", "localhost")},  # type: ignore[dict-item]
 }
+
+
+# --- Security-Header (T-038) ---
+# CSP mit Djangos eingebauter Middleware. Skripte und Styles nur von der eigenen Herkunft
+# oder mit Nonce (kein unsafe-inline, kein unsafe-eval). Inline-Skripte brauchen im Template
+# das Attribut nonce="{{ csp_nonce }}".
+SECURE_CSP = {
+    "default-src": [CSP.SELF],
+    "script-src": [CSP.SELF, CSP.NONCE],
+    "style-src": [CSP.SELF, CSP.NONCE],
+    "img-src": [CSP.SELF, "data:"],
+    "object-src": [CSP.NONE],
+    "base-uri": [CSP.NONE],
+    "frame-ancestors": [CSP.NONE],
+    "form-action": [CSP.SELF],
+}
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+MIDDLEWARE = [
+    *MIDDLEWARE,
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
+    "config.middleware.NoStoreMiddleware",
+]

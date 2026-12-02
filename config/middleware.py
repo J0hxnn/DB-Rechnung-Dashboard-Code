@@ -22,3 +22,16 @@ class ClientIpMiddleware:
             if xff:
                 request.META["REMOTE_ADDR"] = xff.split(",")[-1].strip()
         return self.get_response(request)
+
+
+class NoStoreMiddleware:
+    """Cache-Control: no-store auf allen Antworten der Anwendung (Datenseiten, Downloads).
+    Statische Dateien liefert Caddy aus und sind davon nicht betroffen (T-038)."""
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        response = self.get_response(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
