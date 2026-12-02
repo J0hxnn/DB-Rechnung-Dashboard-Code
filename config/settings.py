@@ -93,6 +93,9 @@ AUTH_PASSWORD_VALIDATORS = [
     },
     {
         "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        # Kein 2FA, daher strenger als NIST-Minimum (8): 15 Zeichen (T-029).
+        # Keine Zusammensetzungsregeln, kein Ablauf.
+        "OPTIONS": {"min_length": 15},
     },
     {
         "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
