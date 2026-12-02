@@ -120,6 +120,24 @@ class AbgeschlosseneMonate(Basis):
         abschluss.abschliessen(p, self.nutzer)
         return p
 
+    def schliesse_mit_firmenebene(self, jahr, monat):
+        """Schließt einen Monat, in dem schon Ads liegen: Nicht zugeordnete Ads blockieren den
+        Abschluss (T-115), deshalb werden sie bewusst auf Firmenebene gebucht."""
+        p = self.monat(jahr, monat)
+        kampagnen = set(
+            kosten_der_periode(p).values_list("plattform", "konto", "kampagne")
+        )
+        for plattform, konto, kampagne in sorted(kampagnen):
+            FirmenebenenBuchung.objects.create(
+                periode=p,
+                plattform=plattform,
+                konto=konto,
+                kampagne=kampagne,
+                begruendung="Test: bewusst auf Firmenebene",
+            )
+        abschluss.abschliessen(p, self.nutzer)
+        return p
+
     def test_nachimport_in_abgeschlossenen_monat_wird_abgelehnt_mit_hinweis(self):
         self.schliesse(2026, 10)
         with self.assertRaises(services.ImportFehler) as ctx:
@@ -190,7 +208,7 @@ class AbgeschlosseneMonate(Basis):
 
     def test_ruecknahme_blockiert_wenn_ein_monat_der_kostendaten_geschlossen_ist(self):
         imp = self.uebernimm()  # Oktober bis Dezember, Anker Dezember
-        self.schliesse(2026, 10)
+        self.schliesse_mit_firmenebene(2026, 10)
         with self.assertRaises(services.ImportFehler) as ctx:
             services.nimm_zurueck(imp, nutzer=self.nutzer)
         self.assertIn("2026-10", str(ctx.exception))
@@ -200,7 +218,7 @@ class AbgeschlosseneMonate(Basis):
 
     def test_ersetzen_blockiert_wenn_alter_import_geschlossenen_monat_hat(self):
         self.uebernimm()
-        self.schliesse(2026, 10)
+        self.schliesse_mit_firmenebene(2026, 10)
         neu = self.starte(KOPF + "01.11.2026;G;K;4,00\n", "neu.csv")
         with self.assertRaises(services.ImportFehler):
             services.uebernehme(neu, modus=services.ERSETZEN)
