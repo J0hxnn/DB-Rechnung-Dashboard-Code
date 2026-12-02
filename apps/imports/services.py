@@ -28,6 +28,15 @@ class ImportFehler(Exception):
     """Fachlicher Fehler beim Import (Meldung auf Deutsch)."""
 
 
+HINZUFUEGEN, ERSETZEN = "hinzufuegen", "ersetzen"
+
+# Fachlicher Schlüssel eines Datensatzes (T-066) [E]: Kanal + Bestellnummer +
+# Position + Artikel + Kostenart. Vorläufig, bis die echten Musterexporte (T-004)
+# zeigen, was einen Datensatz je Quelle eindeutig macht; W3 hält dafür nur einen
+# Suchindex, keine Eindeutigkeit.
+SCHLUESSEL_FELDER = ("kanal", "bestellnummer", "position", "artikel", "kostenart")
+
+
 def _als_text(wert):
     if wert is None:
         return ""
@@ -242,8 +251,15 @@ def lege_stammdaten_an(imp, standard_basis=None):
 
 
 @transaction.atomic
-def uebernehme(imp):
-    """Stufe 2: Vorschau übernehmen. Alles oder nichts, in einer Transaktion."""
+def uebernehme(imp, modus=None):
+    """Stufe 2: Vorschau übernehmen. Alles oder nichts, in einer Transaktion.
+
+    Dubletten (T-066): Dieselbe Datei (Hash) wird nicht zweimal übernommen.
+    Gibt es für Periode und Kanal schon übernommene Daten, muss `modus` gewählt
+    werden: ERSETZEN nimmt die alten Importe zurück und ersetzt ihre Daten,
+    HINZUFUEGEN ergänzt, verweigert aber Sätze mit schon vorhandenem fachlichen
+    Schlüssel. So wird nie stillschweigend addiert.
+    """
     imp = Import.objects.select_for_update().get(pk=imp.pk)
     if imp.status != Import.Status.VORSCHAU:
         raise ImportFehler(
@@ -252,6 +268,17 @@ def uebernehme(imp):
     if imp.zeilen_fehler:
         raise ImportFehler(
             f"Die Übernahme ist gesperrt: {imp.zeilen_fehler} Zeile(n) mit Fehlern."
+        )
+    bisherige = list(bisherige_importe(imp))
+    if doppelte_datei(imp):
+        raise ImportFehler(
+            "Diese Datei wurde bereits übernommen "
+            f"(Import {doppelte_datei(imp).pk}); sie wird nicht doppelt gezählt."
+        )
+    if bisherige and modus not in (HINZUFUEGEN, ERSETZEN):
+        raise ImportFehler(
+            "Für diese Periode und diesen Kanal gibt es bereits Daten: "
+            "bitte „ersetzen“ oder „hinzufügen“ wählen."
         )
     artikel = {a.artikelnummer: a for a in Artikel.objects.all()}
     kanaele = {k.name: k for k in Kanal.objects.all()}
@@ -269,6 +296,7 @@ def uebernehme(imp):
                 import_lauf=imp,
                 zeile_nr=z.zeile_nr,
                 bestellnummer=w.get("bestellnummer", ""),
+                position=w.get("position", "")[:32],
                 belegzeit=lokalisiere(
                     dt.datetime.combine(tag, dt.time.min)
                 ),  # 00:00 Berlin
@@ -281,6 +309,18 @@ def uebernehme(imp):
                 menge=Decimal(w["menge"]) if w.get("menge") else None,
             )
         )
+    if modus == ERSETZEN:
+        for alt in bisherige:
+            nimm_zurueck(alt)
+    elif bisherige:
+        vorhanden = vorhandene_schluessel(imp, neu)
+        doppelt = [z for z in neu if _schluessel(z) in vorhanden]
+        if doppelt:
+            raise ImportFehler(
+                f"{len(doppelt)} Datensätze gibt es schon (gleicher fachlicher "
+                "Schlüssel, z. B. Bestellnummer "
+                f"„{doppelt[0].bestellnummer}“); bitte „ersetzen“ wählen."
+            )
     Datenzeile.objects.bulk_create(neu)
     imp.status = Import.Status.UEBERNOMMEN
     imp.uebernommen_am = timezone.now()
@@ -304,3 +344,59 @@ def ergebnis_aus_import(imp):
                 )
             )
     return erg
+
+
+def doppelte_datei(imp):
+    """Früherer, noch gültiger (übernommener) Import mit derselben Datei, sonst None."""
+    return (
+        Import.objects.filter(
+            datei_hash=imp.datei_hash, status=Import.Status.UEBERNOMMEN
+        )
+        .exclude(pk=imp.pk)
+        .exclude(datei_hash="")
+        .first()
+    )
+
+
+def bisherige_importe(imp):
+    """Übernommene Importe derselben Periode und desselben Kanals."""
+    return Import.objects.filter(
+        periode=imp.periode, kanal=imp.kanal, status=Import.Status.UEBERNOMMEN
+    ).exclude(pk=imp.pk)
+
+
+def konflikte(imp):
+    """Was vor der Übernahme angezeigt werden muss: doppelte Datei, bestehende Daten."""
+    return {
+        "doppelte_datei": doppelte_datei(imp),
+        "bisherige": list(bisherige_importe(imp)),
+    }
+
+
+def nimm_zurueck(imp):
+    """Entfernt genau die Datensätze dieses Imports und markiert ihn (Baustein für T-068)."""
+    imp.zeilen.all().delete()
+    imp.status = Import.Status.ZURUECKGENOMMEN
+    imp.zurueckgenommen_am = timezone.now()
+    imp.save(update_fields=["status", "zurueckgenommen_am"])
+
+
+def _schluessel(z):
+    return (
+        z.kanal_id,
+        z.bestellnummer,
+        z.position,
+        z.artikel_id,
+        z.kostenart_id,
+    )
+
+
+def vorhandene_schluessel(imp, neue):
+    """Schlüssel der neuen Zeilen, die in übernommenen Daten dieser Periode/dieses Kanals schon vorkommen."""
+    nummern = {z.bestellnummer for z in neue if z.bestellnummer}
+    if not nummern:
+        return set()
+    bestand = Datenzeile.objects.filter(
+        import_lauf__in=bisherige_importe(imp), bestellnummer__in=nummern
+    )
+    return {_schluessel(z) for z in bestand}

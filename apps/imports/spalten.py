@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 ZIELFELDER = (
     "bestellnummer",
+    "position",
     "belegzeit",
     "kanal",
     "artikel",
@@ -35,6 +36,7 @@ _SYNONYME = {
         "orderid",
         "order",
     ),
+    "position": ("position", "pos", "positionsnummer", "posnr"),
     "belegzeit": (
         "belegzeit",
         "belegdatum",

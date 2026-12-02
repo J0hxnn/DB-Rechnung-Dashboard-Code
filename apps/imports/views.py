@@ -57,6 +57,7 @@ def vorschau(request, pk):
     }.get(sortierung, lambda z: z.zeile_nr)
     zeilen.sort(key=schluessel, reverse=absteigend)
     seite = Paginator(zeilen, SEITENGROESSE).get_page(request.GET.get("seite"))
+    konflikte = services.konflikte(imp) if imp.status == Import.Status.VORSCHAU else {}
     return render(
         request,
         "imports/vorschau.html",
@@ -66,8 +67,10 @@ def vorschau(request, pk):
             "status": status,
             "sortierung": sortierung,
             "absteigend": absteigend,
+            "konflikte": konflikte,
             "kann_uebernehmen": imp.status == Import.Status.VORSCHAU
-            and not imp.zeilen_fehler,
+            and not imp.zeilen_fehler
+            and not konflikte.get("doppelte_datei"),
         },
     )
 
@@ -77,7 +80,7 @@ def vorschau(request, pk):
 def uebernehmen(request, pk):
     imp = get_object_or_404(Import, pk=pk)
     try:
-        anzahl = services.uebernehme(imp)
+        anzahl = services.uebernehme(imp, modus=request.POST.get("modus") or None)
     except services.ImportFehler as exc:
         messages.error(request, str(exc))
     else:

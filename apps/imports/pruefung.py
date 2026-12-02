@@ -18,7 +18,14 @@ from .formate import FormatFehler, parse_betrag, parse_datum
 FEHLER, WARNUNG = "fehler", "warnung"
 PFLICHTFELDER = ("belegzeit", "betrag")
 STAMMDATENFELDER = {"artikel": "Artikel", "kanal": "Kanal", "kostenart": "Kostenart"}
-DUBLETTEN_SCHLUESSEL = ("bestellnummer", "artikel", "kostenart", "belegzeit", "betrag")
+DUBLETTEN_SCHLUESSEL = (
+    "bestellnummer",
+    "position",
+    "artikel",
+    "kostenart",
+    "belegzeit",
+    "betrag",
+)
 
 
 @dataclass(frozen=True)
@@ -230,7 +237,7 @@ def pruefe_tabelle(
 
         if not any(m.schwere == FEHLER for m in meld):
             schluessel = tuple(werte.get(f) for f in DUBLETTEN_SCHLUESSEL)
-            if any(s is not None for s in schluessel[:3]):
+            if any(s is not None for s in schluessel[:4]):
                 if schluessel in gesehen:
                     melde(
                         "bestellnummer",

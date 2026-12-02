@@ -11,11 +11,19 @@
 </div>
 <div style="display:flex;gap:12px;flex-wrap:wrap;margin:0 0 24px">
   <form method="post" action="{% url 'imports:uebernehmen' imp.pk %}">{% csrf_token %}
+    {% if konflikte.bisherige and not konflikte.doppelte_datei %}
+    <fieldset class="panel" style="margin:0 0 12px">
+      <legend class="marke">Für diese Periode und diesen Kanal gibt es schon Daten</legend>
+      <label><input type="radio" name="modus" value="ersetzen" style="width:auto"> Alte Daten ersetzen ({{ konflikte.bisherige|length }} früherer Import)</label>
+      <label><input type="radio" name="modus" value="hinzufuegen" style="width:auto"> Zu den alten Daten hinzufügen (Sätze mit gleichem Schlüssel werden abgelehnt)</label>
+    </fieldset>
+    {% endif %}
     <button class="knopf haupt" type="submit" {% if not kann_uebernehmen %}disabled{% endif %}>Übernehmen</button>
   </form>
   {% if imp.zeilen_fehler or imp.zeilen_warnung %}<a class="knopf" href="{% url 'imports:fehlerliste' imp.pk %}">Fehlerliste (Excel)</a>{% endif %}
   <a class="knopf" href="{% url 'imports:hochladen' %}">Andere Datei</a>
 </div>
+{% if konflikte.doppelte_datei %}<p class="fehlertext">Hinweis: Diese Datei wurde bereits übernommen (Import {{ konflikte.doppelte_datei.pk }}). Sie wird nicht doppelt gezählt.</p>{% endif %}
 {% if imp.zeilen_fehler %}<p class="fehlertext">Die Übernahme ist gesperrt, solange Fehler vorhanden sind.</p>{% endif %}
 <nav class="filter" aria-label="Filter nach Status">
   <a href="?sort={{ sortierung }}{% if absteigend %}&richtung=ab{% endif %}" {% if not status %}aria-current="true"{% endif %}>Alle</a>
