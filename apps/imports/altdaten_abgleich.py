@@ -46,11 +46,15 @@ class Summen:
     umsatz: Decimal = NULL
     menge: Decimal = NULL
     zeilen: int = 0
+    versand: Decimal = (
+        NULL  # davon: Σ SUMME der Zeilen mit Artikel 1000 (nur Excel-Seite)
+    )
 
-    def addiere(self, umsatz: Decimal, menge: Decimal) -> None:
+    def addiere(self, umsatz: Decimal, menge: Decimal, versand: Decimal = NULL) -> None:
         self.umsatz += umsatz
         self.menge += menge
         self.zeilen += 1
+        self.versand += versand
 
 
 @dataclass(frozen=True)
@@ -146,8 +150,10 @@ def excel_summen(zeilen: list[ExcelZeile]) -> dict[Zelle, Summen]:
     for z in zeilen:
         if z.tag is None:
             continue
-        menge = NULL if z.artikel == ARTIKEL_VERSAND else z.liefermenge
-        ergebnis[(z.tag.year, z.tag.month, z.kanal)].addiere(z.summe, menge)
+        versand = z.artikel == ARTIKEL_VERSAND
+        ergebnis[(z.tag.year, z.tag.month, z.kanal)].addiere(
+            z.summe, NULL if versand else z.liefermenge, z.summe if versand else NULL
+        )
     return dict(ergebnis)
 
 
@@ -176,6 +182,7 @@ class Abweichung:
     feld: str  # umsatz | menge | zeilen
     excel: Decimal
     plattform: Decimal
+    erklaerung: str = ""  # leer = unerklärt
 
     @property
     def differenz(self) -> Decimal:
@@ -201,8 +208,17 @@ class AbgleichErgebnis:
     )  # Kanal -> (Überblick, Σ DB €)
 
     @property
+    def unerklaert(self) -> list[Abweichung]:
+        return [a for a in self.abweichungen if not a.erklaerung]
+
+    @property
+    def erklaert(self) -> list[Abweichung]:
+        return [a for a in self.abweichungen if a.erklaerung]
+
+    @property
     def ok(self) -> bool:
-        return not self.abweichungen
+        """Keine unerklärte Abweichung (erklärte brauchen eine Entscheidung, siehe Bericht)."""
+        return not self.unerklaert
 
 
 def vergleiche(
@@ -219,8 +235,19 @@ def vergleiche(
             ("zeilen", Decimal(e.zeilen), Decimal(p.zeilen)),
         ):
             erg.verglichen += 1
-            if x != y:
-                erg.abweichungen.append(Abweichung(zelle, feld, x, y))
+            if x == y:
+                continue
+            erklaerung = ""
+            if (
+                feld == "umsatz"
+                and e.versand
+                and (e.umsatz - e.versand).quantize(CENT) == y
+            ):
+                erklaerung = (
+                    "Die Excel zählt die Versandposition (Artikel 1000) im Umsatz mit, "
+                    "die Plattform lädt sie mit Betrag 0"
+                )
+            erg.abweichungen.append(Abweichung(zelle, feld, x, y, erklaerung))
     return erg
 
 
@@ -277,23 +304,56 @@ def ueberblick_gegenprobe(
     mp_nach_kanal = {mp: k for mp, k in KANAL_NACH_MP.items()}
     # Zeile 1 enthält die Länder (Spalten C ..), Spalte B den Marktplatz (AY, Shopify, ...)
     ergebnis: dict[str, tuple[Decimal, Decimal]] = {}
+    # Nur die Länderspalten (Kopf vorhanden); die Summenspalte am Ende hat keinen Kopf.
+    laender = [j for j, h in enumerate(tabelle[1]) if j >= 2 and _text(h)]
     for z in tabelle[2:9]:
         mp = _text(z[1]) if len(z) > 1 else ""
         if mp not in mp_nach_kanal:
             continue
         kanal = mp_nach_kanal[mp]
-        ueber = sum((_dec(w) for w in z[2:] if isinstance(w, int | float)), NULL)
+        ueber = sum(
+            (
+                _dec(z[j])
+                for j in laender
+                if j < len(z) and isinstance(z[j], int | float)
+            ),
+            NULL,
+        )
         eigene = sum((x.db for x in zeilen if x.kanal == kanal), NULL)
         ergebnis[kanal] = (ueber, eigene)
     return ergebnis
 
 
-def bericht(erg: AbgleichErgebnis, retouren: tuple[dict, dict] | None = None) -> str:
+def vergleiche_retouren(
+    excel: dict[tuple[int, int], tuple[int, Decimal]],
+    plattform: dict[tuple[int, int], tuple[int, Decimal]],
+    uebersprungen: dict[tuple[int, int], list] | None = None,
+) -> list[tuple[tuple[int, int], tuple[int, Decimal], tuple[int, Decimal], str]]:
+    """Je Monat (Excel, Plattform, Status): ok | erklärt (B2B-Retouren übersprungen) | ABWEICHUNG."""
+    uebersprungen = uebersprungen or {}
+    zeilen = []
+    for monat in sorted(set(excel) | set(plattform)):
+        e = excel.get(monat, (0, NULL))
+        p = plattform.get(monat, (0, NULL))
+        if e == p:
+            status = "ok"
+        else:
+            n, menge = uebersprungen.get(monat, (0, NULL))
+            status = (
+                f"erklärt: {n} Retouren zu B2B-Vorgängen übersprungen"
+                if n and (e[0] - p[0], e[1] - p[1]) == (n, menge)
+                else "ABWEICHUNG"
+            )
+        zeilen.append((monat, e, p, status))
+    return zeilen
+
+
+def bericht(erg: AbgleichErgebnis, retouren: list | None = None) -> str:
     """Lesbarer Bericht je Monat und Kanal: Excel, Plattform, Differenz."""
     zeilen = ["Abgleich Altdaten gegen die Excel (je Monat und Kanal)"]
     zeilen.append(
-        f"  verglichen: {erg.verglichen} Zahlen in {len(erg.zellen)} Zellen, "
-        f"{len(erg.abweichungen)} Abweichung(en)"
+        f"  verglichen: {erg.verglichen} Zahlen in {len(erg.zellen)} Zellen: "
+        f"{len(erg.unerklaert)} unerklärte, {len(erg.erklaert)} erklärte Abweichung(en)"
     )
     zeilen.append("")
     zeilen.append(
@@ -303,22 +363,35 @@ def bericht(erg: AbgleichErgebnis, retouren: tuple[dict, dict] | None = None) ->
         diff = p.umsatz.quantize(CENT) - e.umsatz.quantize(CENT)
         zeilen.append(
             f"{jahr}-{monat:02d}  {kanal:14} {format(e.umsatz.quantize(CENT), ',.2f'):>14} "
-            f"{format(p.umsatz.quantize(CENT), ',.2f'):>14} {format(diff, ',.2f'):>9} {format(e.menge, 'f'):>10} "
-            f"{format(p.menge, 'f'):>10} {e.zeilen:>10} {p.zeilen:>10}"
+            f"{format(p.umsatz.quantize(CENT), ',.2f'):>14} {format(diff, ',.2f'):>9} {format(e.menge.normalize(), 'f'):>10} "
+            f"{format(p.menge.normalize(), 'f'):>10} {e.zeilen:>10} {p.zeilen:>10}"
             + (
                 "   <-- Abweichung"
                 if any(a.zelle == (jahr, monat, kanal) for a in erg.abweichungen)
                 else ""
             )
         )
-    if erg.abweichungen:
+    if erg.unerklaert:
         zeilen.append("")
-        zeilen.append("Abweichungen:")
-        for a in erg.abweichungen:
+        zeilen.append("UNERKLÄRTE Abweichungen:")
+        for a in erg.unerklaert:
             j, m, k = a.zelle
             zeilen.append(
                 f"  {j}-{m:02d} {k} {a.feld}: Excel {a.excel}, Plattform {a.plattform}, Differenz {a.differenz:+}"
             )
+    if erg.erklaert:
+        summe = sum((a.differenz for a in erg.erklaert), NULL)
+        zeilen.append("")
+        zeilen.append(
+            f"Erklärte Abweichungen: {len(erg.erklaert)} Zellen (Σ Differenz {format(summe, ',.2f')}), Entscheidung nötig:"
+        )
+        zeilen.append(f"  {erg.erklaert[0].erklaerung}.")
+        zeilen.append(
+            "  Monate: "
+            + ", ".join(
+                sorted({f"{a.zelle[0]}-{a.zelle[1]:02d}" for a in erg.erklaert})
+            )
+        )
     zeilen.append("")
     zeilen.append(
         f"Excel-Spalte „Monat“ passt bei {erg.monatsabweichung_zeilen} Zeilen nicht zum Lieferdatum "
@@ -339,14 +412,12 @@ def bericht(erg: AbgleichErgebnis, retouren: tuple[dict, dict] | None = None) ->
                 f"Differenz {format(ueber - eigene, ',.2f')}"
             )
     if retouren is not None:
-        excel_r, plattform_r = retouren
         zeilen.append("")
         zeilen.append("Retouren je Monat (Blatt Retouren): Zeilen und Σ Menge")
-        for monat in sorted(set(excel_r) | set(plattform_r)):
-            e = excel_r.get(monat, (0, NULL))
-            p = plattform_r.get(monat, (0, NULL))
-            marke = "" if e == p else "   <-- Abweichung"
+        for monat, e, p, status in retouren:
+            marke = "" if status == "ok" else f"   <-- {status}"
             zeilen.append(
-                f"  {monat[0]}-{monat[1]:02d}  Excel {e[0]:>5} / {format(e[1], 'f'):>6}  Plattform {p[0]:>5} / {format(p[1], 'f'):>6}{marke}"
+                f"  {monat[0]}-{monat[1]:02d}  Excel {e[0]:>5} / {format(e[1].normalize(), 'f'):>6}  "
+                f"Plattform {p[0]:>5} / {format(p[1].normalize(), 'f'):>6}{marke}"
             )
     return "\n".join(zeilen)
