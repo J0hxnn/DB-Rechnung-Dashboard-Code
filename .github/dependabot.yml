@@ -1,0 +1,17 @@
+# T-023: wöchentliche Prüfung auf veraltete Abhängigkeiten.
+version: 2
+updates:
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+  # Docker: greift, sobald ein Dockerfile/Compose-Datei existiert (T-020).
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

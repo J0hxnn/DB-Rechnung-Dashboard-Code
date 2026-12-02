@@ -37,29 +37,38 @@ class LoginPflichtTest(TestCase):
             )
             self.assertEqual(self.client.get("/geschuetzt/7/").status_code, 200)
 
+    def _landet_beim_login(self, pfad):
+        """Folgt Weiterleitungen (höchstens zwei, z. B. Admin -> /admin/login/ -> /login/)."""
+        r = self.client.get(pfad)
+        for _ in range(2):
+            self.assertEqual(r.status_code, 302, pfad)
+            if r["Location"].startswith("/login/"):
+                return
+            r = self.client.get(r["Location"])
+        self.fail(f"{pfad} landet nicht beim Login: {r['Location']}")
+
     @override_settings(ROOT_URLCONF="apps.accounts.test_urls")
     def test_alle_urls_ohne_anmeldung_fuehren_zum_login(self):
-        pfade = {konkret(p) for p in alle_pfade()}
+        pfade = {konkret(p) for p in alle_pfade() if not set("^(?$") & set(p)}
         for pfad in sorted(pfade - OFFEN):
             with self.subTest(pfad=pfad):
-                r = self.client.get(pfad)
-                self.assertEqual(r.status_code, 302, pfad)
-                self.assertTrue(
-                    r["Location"].startswith("/login/"), (pfad, r["Location"])
-                )
+                self._landet_beim_login(pfad)
 
-    def test_unbekannte_urls_fuehren_zum_login(self):
-        # Startseite: Login. Nicht existierende Pfade (Registrierung, Admin, Medien): 404, nie 200.
-        r = self.client.get("/")
-        self.assertEqual(r.status_code, 404)  # bis eine Startseite existiert (T-073)
+    def test_admin_hat_keine_eigene_login_tuer(self):
         for pfad in [
-            "/irgendwas/",
-            "/media/x.xlsx",
-            "/uploads/1/",
-            "/register/",
             "/admin/",
             "/admin/login/",
+            "/admin/auth/user/",
+            "/admin/imports/kostenart/",
         ]:
+            with self.subTest(pfad=pfad):
+                self._landet_beim_login(pfad)
+        r = self.client.get("/admin/login/?next=/admin/")
+        self.assertEqual(r["Location"], "/login/?next=/admin/")
+
+    def test_unbekannte_urls_geben_nie_200(self):
+        self._landet_beim_login("/auswertung/ranglisten/")  # Auswertung ist geschützt
+        for pfad in ["/irgendwas/", "/media/x.xlsx", "/uploads/1/", "/register/"]:
             with self.subTest(pfad=pfad):
                 self.assertEqual(self.client.get(pfad).status_code, 404)
 

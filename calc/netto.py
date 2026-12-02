@@ -13,6 +13,7 @@ from decimal import Decimal
 from enum import Enum
 
 from calc.rundung import runde
+from calc.rundungsregeln import regel
 
 
 class UmsatzFehler(ValueError):
@@ -51,7 +52,7 @@ def nettoerloes(umsatz: Umsatz) -> Decimal:
     satz = _decimal(umsatz.steuersatz, "Steuersatz")
     if not Decimal(0) <= satz < Decimal(1):
         raise UmsatzFehler(f"Steuersatz {satz} außerhalb von 0 bis unter 1")
-    return runde(betrag / (1 + satz))
+    return runde(betrag / (1 + satz), regel("netto_aus_brutto").stellen)
 
 
 def db_i(umsatz: Umsatz, variable_kosten: Decimal) -> Decimal:

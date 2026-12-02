@@ -15,11 +15,24 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 
-from django.urls import path
+from django.contrib import admin
+from django.contrib.auth.decorators import login_not_required
+from django.urls import include, path
+from django.views.generic import RedirectView
 
 from apps.accounts.views import DatenschutzView, SiteLoginView
 
 urlpatterns = [
     path("login/", SiteLoginView.as_view(), name="login"),
     path("datenschutz/", DatenschutzView.as_view(), name="datenschutz"),
+    path("", include("apps.reports.urls")),
+    # Die Admin (Stammdatenpflege durch Superuser) hat keine eigene Login-Tür: /admin/login/ führt auf
+    # unsere Anmeldung mit Brute-Force-Schutz, Protokoll und einheitlichen Antworten.
+    path(
+        "admin/login/",
+        login_not_required(
+            RedirectView.as_view(pattern_name="login", query_string=True)
+        ),
+    ),
+    path("admin/", admin.site.urls),
 ]

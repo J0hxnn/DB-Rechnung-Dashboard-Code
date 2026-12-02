@@ -1,0 +1,64 @@
+name: golive-check
+# Sicherheitsprüfung vor dem Go-live (T-095). Nur von Hand startbar, nur gegen eigene Hosts.
+# Einmalig einrichten: Repository-Variable GOLIVE_HOSTS (Settings > Secrets and variables > Actions
+# > Variables) mit den erlaubten Hostnamen, kommagetrennt, z. B. controlling.example.de.
+# Optional als Secrets: GOLIVE_BENUTZER und GOLIVE_PASSWORT (ein Konto nur für diese Prüfung),
+# damit der Session-Cookie nach einem Login geprüft wird.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "https://host der eigenen Installation (nur Hosts aus GOLIVE_HOSTS)"
+        required: true
+        type: string
+      mit_zap:
+        description: "ZAP-Baseline-Scan zusätzlich ausführen (dauert einige Minuten)"
+        required: false
+        default: true
+        type: boolean
+permissions:
+  contents: read
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ZIEL: ${{ inputs.url }}
+      ERLAUBT: ${{ vars.GOLIVE_HOSTS }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ziel gegen die Liste der erlaubten Hosts prüfen
+        run: |
+          host=$(python3 -c 'import os,urllib.parse as u; x=u.urlparse(os.environ["ZIEL"]); print(x.hostname or "")')
+          if [ -z "$ERLAUBT" ]; then echo "Repository-Variable GOLIVE_HOSTS ist nicht gesetzt."; exit 1; fi
+          case ",$(echo "$ERLAUBT" | tr -d ' ')," in
+            *",$host,"*) echo "Ziel $host ist erlaubt." ;;
+            *) echo "Host '$host' steht nicht in GOLIVE_HOSTS."; exit 1 ;;
+          esac
+      - name: nmap installieren
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq nmap
+      - name: Port-, TLS-, Header- und Cookie-Prüfung
+        env:
+          GOLIVE_BENUTZER: ${{ secrets.GOLIVE_BENUTZER }}
+          GOLIVE_PASSWORT: ${{ secrets.GOLIVE_PASSWORT }}
+        run: |
+          status=0
+          python3 scripts/golive_check.py "$ZIEL" --bericht bericht.md || status=$?
+          cat bericht.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - name: ZAP-Baseline-Scan (Soll, bricht den Lauf nicht ab)
+        if: ${{ inputs.mit_zap && !cancelled() }}
+        continue-on-error: true
+        run: |
+          mkdir -p zap && chmod 777 zap
+          docker run --rm -v "$PWD/zap:/zap/wrk/:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t "$ZIEL" -r zap-bericht.html -w zap-bericht.md -I
+      - name: Berichte sichern
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: golive-check-bericht
+          path: |
+            bericht.md
+            zap/
+          if-no-files-found: ignore

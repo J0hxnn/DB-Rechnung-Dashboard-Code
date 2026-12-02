@@ -5,12 +5,15 @@ Controlling-Plattform (Deckungsbeitragsrechnung) für Greenbomb. Stack: Django 6
 ## Befehle (alle im Repo-Root)
 - Setup: `uv sync --locked`
 - Prüfen: `uv run python manage.py check`
-- Tests: `uv run python manage.py test`
+- Tests: `uv run pytest` (ohne `DATABASE_URL` läuft SQLite, kein Docker nötig; die CI testet gegen Postgres 18)
 - Lint: `uv run ruff check .` und `uv run ruff format --check .`
 - Migration anlegen: `uv run python manage.py makemigrations`
 - Migrationen fehlen? `uv run python manage.py makemigrations --check --dry-run`
 - Migration anwenden: `uv run python manage.py migrate`
 - calc/ ohne Django: `scripts/check_calc_no_django.sh`
+
+- Datenbank: `DATABASE_URL=postgres://user:pw@host:port/name` (Postgres); fehlt sie, SQLite.
+- Lokal mit Postgres: `docker compose -f compose.dev.yml up` (nur auf Rechnern mit Docker, folgt mit T-020)
 
 ## Struktur
 - `config/` Settings, URLs
@@ -21,7 +24,7 @@ Controlling-Plattform (Deckungsbeitragsrechnung) für Greenbomb. Stack: Django 6
 ## Harte Regeln
 - Geld nur als `Decimal`, nie `float`. Abnahme: centgenau wie die Excel.
 - Keine echten Daten im Repo (auch nicht in Fixtures, Tests, Logs). `data/` und `.env` sind ignoriert.
-- Migration im selben Commit wie die Modelländerung.
+- Migration im selben Commit wie die Modelländerung. Die CI (`makemigrations --check`) macht PRs ohne Migration rot; der Deploy führt `migrate` vor dem Start der neuen Version aus (T-026).
 - Rechenlogik: Test zuerst.
 - Ein Branch und ein PR je Aufgabe (Aufgaben-ID im Branch- und PR-Titel, z. B. `t-019-...`).
 - Keine Secrets im Code; Konfiguration über Umgebungsvariablen.
@@ -31,3 +34,8 @@ GitHub Free schützt `main` in privaten Repos nicht technisch. Ersatzregel: Kein
 
 ## Aufgaben
 Texte und Prüfkriterien stehen im Aufgaben-Repo (TASKS.md); dort nichts committen.
+
+## Abhängigkeiten und Sicherheitslücken (T-023)
+- Dependabot prüft wöchentlich Python-Pakete (uv), Docker-Images und GitHub Actions (`.github/dependabot.yml`).
+- Fristen für bekannte Sicherheitslücken: **kritisch innerhalb von 7 Tagen, hoch innerhalb von 30 Tagen** beheben (aktualisieren oder dokumentiert begründen).
+- `pip-audit` läuft als CI-Schritt über `uv.lock`; ein Fund macht die CI rot.
