@@ -9,12 +9,19 @@ from django.test import override_settings
 from django.urls import reverse
 
 from . import services
-from .models import Aenderung, Datenzeile, Import, Kanal
+from .models import Aenderung, Datenzeile, Import, Kanal, Periodenabschluss
 from .test_import import CSV, ImportTestBasis
 
 ZWEI = (
     "Bestellnummer;Bestelldatum;Artikelnummer;Nettoumsatz\nB-9;05.03.2026;A-100;10,00\n"
 )
+
+
+def schliesse(periode):
+    """Periode als abgeschlossen markieren (direkt, ohne die Vorbedingungen von abschliessen)."""
+    Periodenabschluss.objects.create(
+        periode=periode, aktion=Periodenabschluss.Aktion.ABGESCHLOSSEN, stand={}
+    )
 
 
 def periodensumme(periode):
@@ -46,10 +53,8 @@ class Ruecknahme(ImportTestBasis):
         self.assertEqual(self.erster.status, Import.Status.UEBERNOMMEN)
 
     def test_nur_bei_offener_periode(self):
-        with (
-            mock.patch.object(services, "_ist_offen", return_value=False),
-            self.assertRaises(services.ImportFehler) as ctx,
-        ):
+        schliesse(self.periode)
+        with self.assertRaises(services.ImportFehler) as ctx:
             services.nimm_zurueck(self.zweiter, nutzer=self.nutzer)
         self.assertIn("abgeschlossen", str(ctx.exception))
         self.assertEqual(periodensumme(self.periode), Decimal("1344.46"))
@@ -58,16 +63,11 @@ class Ruecknahme(ImportTestBasis):
         self.assertFalse(Aenderung.objects.filter(modell="imports.import").exists())
 
     def test_abgeschlossene_periode_nimmt_keine_importe_an(self):
-        with (
-            mock.patch.object(services, "_ist_offen", return_value=False),
-            self.assertRaises(services.ImportFehler),
-        ):
-            self.starte(ZWEI + "\n")
         neu = self.starte(CSV.replace("B-1", "B-7").replace("B-2", "B-8"))
-        with (
-            mock.patch.object(services, "_ist_offen", return_value=False),
-            self.assertRaises(services.ImportFehler),
-        ):
+        schliesse(self.periode)
+        with self.assertRaises(services.ImportFehler):
+            self.starte(ZWEI + "\n")
+        with self.assertRaises(services.ImportFehler):
             services.uebernehme(neu, modus=services.HINZUFUEGEN)
 
     def test_ruecknahme_wird_protokolliert(self):
@@ -145,8 +145,8 @@ class RuecknahmeOberflaeche(ImportTestBasis):
 
     def test_fehlermeldung_bei_abgeschlossener_periode(self):
         url = reverse("imports:zuruecknehmen", args=[self.imp.pk])
-        with mock.patch.object(services, "_ist_offen", return_value=False):
-            r = self.client.post(url, follow=True)
+        schliesse(self.imp.periode)
+        r = self.client.post(url, follow=True)
         self.assertContains(r, "abgeschlossen")
         self.assertEqual(Datenzeile.objects.count(), 2)
 

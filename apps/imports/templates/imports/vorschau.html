@@ -36,6 +36,7 @@
   {% endif %}
   <a class="knopf" href="{% url 'imports:hochladen' %}">Andere Datei</a>
   <a class="knopf" href="{% url 'imports:protokoll' %}">Protokoll</a>
+  {% include "imports/_verwerfen.html" %}
 </div>
 {% if konflikte.doppelte_datei %}<p class="hinweis">Hinweis: Diese Datei wurde bereits übernommen (Import {{ konflikte.doppelte_datei.pk }}). Sie wird nicht doppelt gezählt.</p>{% endif %}
 {% if imp.zeilen_fehler %}<p class="hinweis">Die Übernahme ist gesperrt, solange Fehler vorhanden sind.</p>{% endif %}
