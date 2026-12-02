@@ -58,3 +58,13 @@ MIDDLEWARE = [
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "config.middleware.NoStoreMiddleware",
 ]
+
+
+# --- Session-Cookie (T-034) ---
+# __Host- verlangt Secure, Path=/ und kein Domain-Attribut; sonst lehnt der Browser das Cookie ab.
+SESSION_COOKIE_NAME = "__Host-sessionid"
+SESSION_COOKIE_SECURE = True
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_PATH = "/"
+SESSION_COOKIE_DOMAIN = None
