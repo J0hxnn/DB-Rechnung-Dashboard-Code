@@ -134,11 +134,14 @@ vor. Die Formeln prüfen auf die Zahl 1000 und setzen dann Umsatz und Menge auf 
 Textform greift die Prüfung nicht, dort steht der Betrag im Erlös und die Liefermenge zählt.
 Das hängt vom Einspielen der Daten ab: In Januar und Februar 2026 liegt die Nummer als Zahl vor
 (Umsatz 0, Menge 0, auch wenn die WaWi einen Preis führt, z. B. 4,90 bei Shopify), ab März als
-Text (Umsatz = Preis × Liefermenge, Menge = Liefermenge); der Januar/Februar-Fall ist der Fehler.
+Text (Umsatz = Preis × Liefermenge); der Januar/Februar-Fall ist der Fehler.
 
 **Entscheidung (T-134, Johann):** Der Versanderlös (Artikel 1000) zählt **immer** im Umsatz mit, in
 jedem Monat, ohne Stichtag. Die WaWi-Vorlage übernimmt Betrag (Einzelpreis × Liefermenge, brutto)
-und Menge (Liefermenge) jeder 1000-Zeile; ist der Preis leer, ist der Betrag 0 und die Menge bleibt.
+jeder 1000-Zeile; ist der Preis leer, ist der Betrag 0. Die **Menge** der 1000-Zeile ist immer 0: Der
+Versand zählt im Umsatz, nicht in der Menge (die Summe der Excel-Spalte MENGE_Liefer führt ihn nicht mit).
+Die Zeilenrechnung der Excel nutzt für 1000 weiter die Liefermenge 1 als Teiler; das ändert kein Ergebnis,
+solange es keine Retoure auf Artikel 1000 gibt (Abgleich März/April: 0 Abweichungen).
 Einkaufspreis und Hinversand (SLS) sind für 1000 immer 0, das Land bleibt leer. Die Plattform bildet
 den Zahl-/Text-Unterschied nicht nach.
 

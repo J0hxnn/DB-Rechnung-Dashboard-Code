@@ -217,7 +217,8 @@ class Befehl(TestCase):
             "B2B", text.split("Retouren je Monat")[0].split("Monat    Kanal")[1]
         )
 
-    def test_versandposition_ist_erklaert_und_beendet_den_befehl_nicht(self):
+    def test_versandposition_stimmt_im_umsatz_und_zaehlt_nicht_in_der_menge(self):
+        # T-134: Die Plattform übernimmt den Versanderlös (Artikel 1000) im Betrag, die Menge ist 0.
         versand = zeile(
             artikel="1000", liefer=1, preis=7.95, beleg="1100", datum="2026-03-04"
         )
@@ -228,9 +229,7 @@ class Befehl(TestCase):
         )
         self.lade(p)
         text = self.abgleich(p)
-        self.assertIn("0 unerklärte, 1 erklärte Abweichung(en)", text)
-        self.assertIn("Erklärte Abweichungen: 1 Zellen (Σ Differenz -7.95)", text)
-        self.assertIn("Versandposition (Artikel 1000)", text)
+        self.assertIn("0 unerklärte, 0 erklärte Abweichung(en)", text)
 
     def test_geaenderte_plattformdaten_werden_unerklaert_gemeldet(self):
         p = mappe(self.dir / "a.xlsx", V, R)

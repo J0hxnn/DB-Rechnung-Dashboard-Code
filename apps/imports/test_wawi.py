@@ -103,20 +103,18 @@ class UmformenVorgaengeTest(TestCase):
             z, ["a1b2c3d4", "1000001", "2026-01-05", "Avocado Store", "000027_8058_C9792", "39.98", "brutto", "0.19", "2"]
         )  # fmt: skip
 
-    def test_versandartikel_1000_wird_mit_betrag_und_menge_uebernommen(self):
-        # Der Versanderlös (Artikel 1000) zählt in jedem Monat im Umsatz mit.
+    def test_versandartikel_1000_zaehlt_im_betrag_nicht_in_der_menge(self):
+        # Der Versanderlös (Artikel 1000) zählt in jedem Monat im Umsatz mit, aber nicht in der Menge.
         a, b, c, d = self.umgeformt(
             vz(artikel=1000, preis="4,90", liefer="1"),
             vz(artikel="1000", preis=4.9, liefer=2),
             vz(artikel="10001", preis="4,90", liefer="1"),
-            vz(
-                artikel="1000", preis="", liefer="1"
-            ),  # Preis leer: Betrag 0, Menge bleibt 1
+            vz(artikel="1000", preis="", liefer="1"),  # Preis leer: Betrag 0
         )
-        self.assertEqual((a[4], a[5], a[8]), ("1000", "4.90", "1"))
-        self.assertEqual((b[5], b[8]), ("9.80", "2"))
+        self.assertEqual((a[4], a[5], a[8]), ("1000", "4.90", "0"))
+        self.assertEqual((b[5], b[8]), ("9.80", "0"))
         self.assertEqual((c[5], c[8]), ("4.90", "1"))
-        self.assertEqual((d[5], d[8]), ("0.00", "1"))
+        self.assertEqual((d[5], d[8]), ("0.00", "0"))
 
     def test_adressnummer_wird_nicht_uebernommen(self):
         (z,) = self.umgeformt(vz(adresse="K-SEHR-GEHEIM"))
@@ -132,7 +130,7 @@ class UmformenVorgaengeTest(TestCase):
         self.assertEqual(zeilen[0][:2], ["2608554", "1000002"])
         self.assertEqual(
             (zeilen[0][4], zeilen[0][5], zeilen[0][8]),
-            ("1000", "13.50", "3"),  # Versand zählt mit
+            ("1000", "13.50", "0"),  # Versand zählt mit
         )
         self.assertEqual((zeilen[1][2], zeilen[1][5]), ("2026-01-06", "1234.50"))
         self.assertEqual(
@@ -251,7 +249,7 @@ class DurchDieImportStreckeTest(ImportBasis):
             ("brutto", D("0.19"), D(2)),
         )
         self.assertEqual(z["cccc0003"].artikel.artikelnummer, "1000")
-        self.assertEqual((z["cccc0003"].betrag, z["cccc0003"].menge), (D("0.00"), D(1)))
+        self.assertEqual((z["cccc0003"].betrag, z["cccc0003"].menge), (D("0.00"), D(0)))
         self.assertEqual(
             Datenzeile.objects.filter(bestellnummer__contains="K-123").count(), 0
         )  # keine Adressnummer
@@ -398,7 +396,7 @@ class EingabenTest(ImportBasis):
                 e[2].menge_liefer,
                 e[2].retoure_roh,
             ),
-            ("1000", D("4.90"), D(1), D(0)),  # Versanderlös zählt mit
+            ("1000", D("4.90"), D(0), D(0)),  # Versanderlös im Betrag, nicht in der Menge
         )
         self.assertEqual((e[3].kanal, e[3].beleg), ("About You", "1000003"))
         self.assertEqual(
@@ -445,7 +443,7 @@ class EingabenTest(ImportBasis):
         self.assertEqual(
             (v[2].sls_je_artikel, v[2].land), (None, UNBEKANNTES_LAND)
         )  # kein SLS-Treffer
-        self.assertEqual((v[1].summe_brutto, v[1].menge_liefer), (D("4.90"), D(1)))
+        self.assertEqual((v[1].summe_brutto, v[1].menge_liefer), (D("4.90"), D(0)))
         # Abgleich Januar/Februar: die Excel führt 1000 als Zahl und setzt Umsatz und Menge 0
         w = baue_vorgaenge(
             verkauf, retouren, dt.date(2026, 1, 15), lambda belege: sls, True
