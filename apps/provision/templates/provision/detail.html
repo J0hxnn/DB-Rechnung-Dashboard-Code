@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% load static zahlen %}
+{% block titel %}{{ abr.nummer }} · Provisionsabrechnung · Controlling{% endblock %}
+{% block inhalt %}
+<link rel="stylesheet" href="{% static 'import.css' %}">
+<section class="band"><div class="spalte">
+  {% include "imports/_nachrichten.html" %}
+  <div class="kopf-block">
+    <span class="marke">Provisionsabrechnung · {{ abr.get_status_display }}</span>
+    <h1>{{ abr.nummer }} · {{ abr.kanal }}</h1>
+    <p class="lead">Zeitraum {{ abr.zeitraum_von|date:"d.m.Y" }} bis {{ abr.zeitraum_bis|date:"d.m.Y" }}, Datei {{ abr.datei_name }}.{% if ist_vorschau %} Das ist eine Vorschau: Erst „Übernehmen“ macht die Abrechnung gültig.{% endif %}</p>
+  </div>
+  <div class="aktionen">
+    <a class="knopf" href="{% url 'provision:liste' %}">Zur Liste</a>
+    {% if kann_uebernehmen %}
+    <form method="post" action="{% url 'provision:uebernehmen' abr.pk %}">{% csrf_token %}<button class="knopf haupt" type="submit">Übernehmen</button></form>
+    {% endif %}
+    {% if ist_vorschau %}
+    <form method="post" action="{% url 'provision:verwerfen' abr.pk %}">{% csrf_token %}<button class="knopf" type="submit">Verwerfen</button></form>
+    {% endif %}
+    {% if ist_uebernommen %}
+    <form method="post" action="{% url 'provision:zuruecknehmen' abr.pk %}">{% csrf_token %}<button class="knopf" type="submit">Zurücknehmen</button></form>
+    {% endif %}
+  </div>
+
+  {% if fehler %}
+  <div class="blockiert">
+    <p><strong>Kontrollsumme stimmt nicht mit der Datei überein, Übernahme gesperrt:</strong></p>
+    <ul>{% for m in fehler %}<li>{{ m.text }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+
+  <div class="panel"><div class="huelle">
+    <table>
+      <caption class="marke">Summen der Abrechnung</caption>
+      <tbody>
+        <tr><td class="links">Warenwert gesamt</td><td>{{ abr.gesamt_warenwert|euro }}</td></tr>
+        <tr><td class="links">Provision inkl. USt (Rechnungsbetrag)</td><td>{{ abr.rechnungsbetrag|euro }}</td></tr>
+        <tr><td class="links">Nettogebühr (Kosten)</td><td>{{ abr.netto_gesamt|euro }}</td></tr>
+        <tr><td class="links">USt auf die Gebühr (Vorsteuer, keine Kosten)</td><td>{{ abr.ust_gesamt|euro }}</td></tr>
+      </tbody>
+    </table>
+  </div></div>
+
+  <div class="panel"><div class="huelle">
+    <table>
+      <caption class="marke">Abschnitte</caption>
+      <thead><tr><th class="links">Abschnitt</th><th>Zeilen</th><th>Warenwert</th><th>Provision inkl. USt</th><th>Nettogebühr</th></tr></thead>
+      <tbody>
+      {% for a in abschnitte %}
+        <tr>
+          <td class="links">{{ a.titel }}{% if a.auffaellig %} <span class="chip">Auffällig</span>{% endif %}</td>
+          <td>{{ a.anzahl }}</td><td>{{ a.warenwert|euro }}</td><td>{{ a.brutto|euro }}</td><td>{{ a.netto|euro }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div></div>
+
+  {% for m in hinweise %}<div class="panel"><p><strong>Hinweis:</strong> {{ m.text }}</p></div>{% endfor %}
+  {% if warnungen %}
+  <div class="panel">
+    <p><strong>{{ warnungen|length }} Warnung{{ warnungen|length|pluralize:"en" }}</strong></p>
+    <ul>{% for m in warnungen %}<li>Zeile {{ m.zeile }}: {{ m.text }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+</div></section>
+{% endblock %}

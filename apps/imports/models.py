@@ -366,6 +366,36 @@ class Einstandspreis(models.Model):
         return f"{self.artikel} ab {self.gueltig_ab}: {self.preis}"
 
 
+class StilEinstandspreis(models.Model):
+    """Einstandspreis je Stil-Nummer mit „gültig ab“ (T-132, Artikelstamm).
+
+    Die Excel schlägt den EK über die ersten 11 Zeichen der Artikelnummer nach (Stil und Motiv, z. B.
+    „000027_0296“) im Artikelstamm; alle Farben und Größen teilen sich den Preis. Gleiche Regel hier:
+    `apps.imports.stammdaten.ek_stueck_am` nimmt zuerst den Preis des Artikels selbst (`Einstandspreis`),
+    sonst den dieser Nummer.
+    """
+
+    nummer = models.CharField(max_length=32)
+    gueltig_ab = models.DateField()
+    preis = models.DecimalField(
+        max_digits=PREIS_STELLEN, decimal_places=PREIS_NACHKOMMA
+    )
+
+    class Meta:
+        ordering = ("nummer", "gueltig_ab")
+        verbose_name = "Stil-Einstandspreis"
+        verbose_name_plural = "Stil-Einstandspreise"
+        constraints = (
+            models.UniqueConstraint(
+                fields=["nummer", "gueltig_ab"],
+                name="stileinstandspreis_gueltig_ab_je_nummer",
+            ),
+        )
+
+    def __str__(self):
+        return f"{self.nummer} ab {self.gueltig_ab}: {self.preis}"
+
+
 class Gebuehrenregel(models.Model):
     """Provision oder Zahlungsgebühr je Kanal mit „gültig ab“ (T-046, Gerüst).
 

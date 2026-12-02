@@ -12,7 +12,7 @@ ergänzt; `schluessel` ist ein Text (die genutzten Schlüssel, getrennt durch Ko
 from dataclasses import dataclass
 from decimal import Decimal
 
-from apps.ads.rechnung import ausgaben_der_periode
+from apps.ads.rechnung import AdsDaten, ausgaben_der_periode
 from apps.ads.schluessel import schluessel_je_topf
 from apps.imports.models import Artikel, Kanal, Periode
 from apps.imports.stufen import pruefe_periode
@@ -20,6 +20,7 @@ from calc import produktkennzahlen as pk
 from calc.ads_verteilung import (
     Ausgabe,
     Db2Abstimmung,
+    Schluessel,
     Verkauf,
     pruefe_db2,
     verteile_ads,
@@ -27,9 +28,13 @@ from calc.ads_verteilung import (
 from calc.formeln import Ergebnis, db
 from calc.rundung import runde
 
-from .auswertung import NULL, _netto, _zeilen, ist_variabel
-
-VERSAND_ARTIKELNUMMER = "1000"  # Artikel 1000 ist Versand, kein Produkt
+from .auswertung import (
+    NULL,
+    VERSAND_ARTIKELNUMMER,
+    _netto,
+    _zeilen,
+    ist_variabel,
+)
 
 
 @dataclass(frozen=True)
@@ -135,8 +140,27 @@ class Db2Ergebnis:
         )
 
 
-def db2_je_produkt(periode: Periode, kanal: Kanal | None = None) -> Db2Ergebnis:
-    """DB1 je Artikel (Erlöse − variable Kosten) und Ads je Produkt, DB2 aus calc/."""
+def _hinweise_rueckfall(ads: AdsDaten) -> tuple[str, ...]:
+    """Hinweise zum Rückfall (T-130): Ads ohne Mapping bleiben im Upload-Kanal, nach Umsatz geschlüsselt."""
+    hinweise: list[str] = []
+    if ads.ohne_mapping > 0:
+        hinweise.append(
+            f"Werbekosten ohne Produktzuordnung ({ads.ohne_mapping:.2f} EUR) bleiben im Kanal des "
+            "Uploads und sind nach Nettoumsatz geschlüsselt (ohne Mapping)"
+        )
+    hinweise.extend(ads.hinweise)
+    return tuple(hinweise)
+
+
+def db2_je_produkt(
+    periode: Periode,
+    kanal: Kanal | None = None,
+    vorgabe: Schluessel | None = None,
+) -> Db2Ergebnis:
+    """DB1 je Artikel (Erlöse − variable Kosten) und Ads je Produkt, DB2 aus calc/.
+
+    Mit `vorgabe` (T-124, Schlüsselvergleich) gilt dieser Verteilschlüssel für alle Kostentöpfe
+    statt der konfigurierten; sonst die je Topf gültigen Schlüssel."""
     pruefe_periode(periode)
     erloese: dict[tuple[int, str], Decimal] = {}
     kosten: dict[tuple[int, str], Decimal] = {}
@@ -182,7 +206,14 @@ def db2_je_produkt(periode: Periode, kanal: Kanal | None = None) -> Db2Ergebnis:
             for a in ausgaben
             if a.topf and a.topf.art == "kanal" and a.topf.name == kanal.name
         ]
-    verteilung = verteile_ads(verkaeufe, ausgaben, schluessel_je_topf(periode.ende))
+    versand = {
+        str(a.pk) for a in artikel.values() if a.artikelnummer == VERSAND_ARTIKELNUMMER
+    }
+    if vorgabe is None:
+        schluessel_map = schluessel_je_topf(periode.ende)
+    else:
+        schluessel_map = {a.topf: vorgabe for a in ausgaben if a.topf is not None}
+    verteilung = verteile_ads(verkaeufe, ausgaben, schluessel_map, ohne_ads=versand)
 
     fehlende = [int(k) for k in verteilung.artikel if int(k) not in artikel]
     for a in Artikel.objects.filter(pk__in=fehlende):
@@ -216,7 +247,7 @@ def db2_je_produkt(periode: Periode, kanal: Kanal | None = None) -> Db2Ergebnis:
         sorted(ergebnis, key=lambda z: z.artikelnummer),
         firma,
         ads.vorhanden,
-        verteilung.warnungen,
+        (*verteilung.warnungen, *_hinweise_rueckfall(ads)),
         pruefe_db2(verteilung, ausgaben),
     )
 
