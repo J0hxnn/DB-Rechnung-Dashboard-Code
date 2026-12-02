@@ -6,7 +6,7 @@ from calc.formeln import NV
 from calc.rundung import runde
 
 from .auswertung import DbZeile
-from .kennzahlen import PROZENT, KennzahlAnzeige
+from .kennzahlen import ANZAHL, PROZENT, KennzahlAnzeige
 from .xlsx_export import Spalte, tabelle_zu_xlsx
 
 
@@ -40,7 +40,7 @@ def kennzahlen_xlsx(anzeigen: list[KennzahlAnzeige], blattname: str) -> bytes:
         zeilen.append(
             (
                 a.kennzahl.name,
-                "%" if art == PROZENT else "€",
+                "%" if art == PROZENT else "Anzahl" if art == ANZAHL else "€",
                 _anzeigewert(a.aktuell, art),
                 _anzeigewert(a.vormonat, art),
                 _anzeigewert(a.vorjahr, art),
