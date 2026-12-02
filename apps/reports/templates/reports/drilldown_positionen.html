@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% load zahlen %}
+{% block titel %}Positionen · {{ bezug }} · Controlling{% endblock %}
+{% block inhalt %}
+<section class="band" id="kopf"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Drill-down · {{ periode }}</span>
+    <h1>{{ spaltenname }}: {{ bezug }}</h1>
+    <p><a href="{% url 'ranglisten' %}?periode={{ periode }}">← zurück zu den Ranglisten</a></p>
+  </div>
+  {% if blockiert %}<p class="blockiert">{{ blockiert }}</p>{% endif %}
+</div></section>
+{% if not blockiert %}
+<section class="band" id="positionen"><div class="spalte"><div class="panel">
+  <div class="huelle">
+  <table>
+    <caption><h2>{{ anzahl }} Position{{ anzahl|pluralize:"en" }} · Summe {{ summe|euro }}</h2></caption>
+    <thead><tr>
+      <th scope="col">Quelle</th><th scope="col">Belegzeit</th><th scope="col">Bestellnummer</th>
+      <th scope="col">Art</th><th scope="col">Netto</th>
+    </tr></thead>
+    <tbody>
+    {% for p in seite %}
+      <tr>
+        <td><a href="{% url 'drilldown_quelle' p.zeile.pk %}?zurueck={{ request.get_full_path|urlencode }}">Import {{ p.zeile.import_lauf_id }}, Zeile {{ p.zeile.zeile_nr }}</a></td>
+        <td>{{ p.zeile.belegzeit|date:"d.m.Y" }}</td>
+        <td>{{ p.zeile.bestellnummer }}</td>
+        <td>{% if p.art == "erloese" %}Erlös{% else %}Kosten: {{ p.zeile.kostenart.name }}{% endif %}</td>
+        <td>{{ p.netto|euro }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="5" class="leer">Keine Positionen.</td></tr>
+    {% endfor %}
+    </tbody>
+    {% if spalte == "db" %}
+    <tfoot>
+      <tr><th scope="row" colspan="4">Nettoerlös</th><td>{{ summe_erloese|euro }}</td></tr>
+      <tr><th scope="row" colspan="4">Variable Kosten</th><td>{{ summe_kosten|euro }}</td></tr>
+      <tr><th scope="row" colspan="4">Deckungsbeitrag</th><td>{{ summe_db|euro }}</td></tr>
+    </tfoot>
+    {% endif %}
+  </table>
+  </div>
+  {% if seite.has_other_pages %}
+  <p>Seite {{ seite.number }} von {{ seite.paginator.num_pages }}
+    {% if seite.has_previous %}<a href="?{% for k, v in request.GET.items %}{% if k != 'seite' %}{{ k }}={{ v|urlencode }}&amp;{% endif %}{% endfor %}seite={{ seite.previous_page_number }}">zurück</a>{% endif %}
+    {% if seite.has_next %}<a href="?{% for k, v in request.GET.items %}{% if k != 'seite' %}{{ k }}={{ v|urlencode }}&amp;{% endif %}{% endfor %}seite={{ seite.next_page_number }}">weiter</a>{% endif %}
+  </p>
+  {% endif %}
+</div></div></section>
+{% endif %}
+{% endblock %}

@@ -7,7 +7,9 @@
   {% for z in zeilen %}
     <tr{% if z.negativ %} class="negativ"{% endif %}>
       <td>{{ z.name }}{% if z.negativ %} <span class="chip">negativ</span>{% endif %}</td>
-      <td>{{ z.erloese|euro }}</td><td>{{ z.variable_kosten|euro }}</td><td>{{ z.db|euro }}</td>
+      <td><a href="{% url 'drilldown_positionen' %}?periode={{ periode }}&amp;{{ param }}={{ z.ref }}&amp;spalte=erloese">{{ z.erloese|euro }}</a></td>
+      <td><a href="{% url 'drilldown_positionen' %}?periode={{ periode }}&amp;{{ param }}={{ z.ref }}&amp;spalte=kosten">{{ z.variable_kosten|euro }}</a></td>
+      <td><a href="{% url 'drilldown_positionen' %}?periode={{ periode }}&amp;{{ param }}={{ z.ref }}&amp;spalte=db">{{ z.db|euro }}</a></td>
     </tr>
   {% empty %}
     <tr><td colspan="4" class="leer">Keine Daten in dieser Periode.</td></tr>
