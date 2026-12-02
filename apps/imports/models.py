@@ -9,6 +9,8 @@ Zeitstempel sind zeitzonenbewusst (USE_TZ); die Zeitzonenregel folgt in T-106.
 Stammdaten sind hier nur das Minimum; Gültigkeit und Pflegemasken folgen in T-046.
 """
 
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import models
 
@@ -61,11 +63,29 @@ class Kanal(models.Model):
         return self.name
 
 
+class Artikelgruppe(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+
+    class Meta:
+        ordering = ("name",)
+        verbose_name_plural = "Artikelgruppen"
+
+    def __str__(self):
+        return self.name
+
+
 class Artikel(models.Model):
     artikelnummer = models.CharField(max_length=64, unique=True)
     bezeichnung = models.CharField(max_length=255)
     einstandspreis = models.DecimalField(
         null=True, blank=True, max_digits=PREIS_STELLEN, decimal_places=PREIS_NACHKOMMA
+    )
+    gruppe = models.ForeignKey(
+        Artikelgruppe,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="artikel",
     )
 
     class Meta:
@@ -274,3 +294,66 @@ class Aenderung(models.Model):
 
     def __str__(self):
         return f"{self.zeitpunkt:%Y-%m-%d %H:%M} {self.modell} {self.feld}"
+
+
+class Einstandspreis(models.Model):
+    """Einstandspreis eines Artikels mit „gültig ab“ (T-046, Gerüst).
+
+    Ersetzt langfristig `Artikel.einstandspreis`; das alte Feld bleibt, bis die
+    Excel-Auswertung (T-002/T-003) die Quelle der Preise klärt.
+    """
+
+    artikel = models.ForeignKey(
+        Artikel, on_delete=models.PROTECT, related_name="einstandspreise"
+    )
+    gueltig_ab = models.DateField()
+    preis = models.DecimalField(
+        max_digits=PREIS_STELLEN, decimal_places=PREIS_NACHKOMMA
+    )
+
+    class Meta:
+        ordering = ("artikel", "gueltig_ab")
+        constraints = (
+            models.UniqueConstraint(
+                fields=["artikel", "gueltig_ab"],
+                name="einstandspreis_gueltig_ab_je_artikel",
+            ),
+        )
+
+    def __str__(self):
+        return f"{self.artikel} ab {self.gueltig_ab}: {self.preis}"
+
+
+class Gebuehrenregel(models.Model):
+    """Provision oder Zahlungsgebühr je Kanal mit „gültig ab“ (T-046, Gerüst).
+
+    Gebühr = Satz * Erlös + Pauschale je Vorgang. Ist-Werte aus der Abrechnung
+    haben Vorrang (T-054, T-099).
+    """
+
+    class Art(models.TextChoices):
+        PROVISION = "provision", "Provision"
+        ZAHLUNG = "zahlung", "Zahlungsgebühr"
+
+    kanal = models.ForeignKey(
+        Kanal, on_delete=models.PROTECT, related_name="gebuehrenregeln"
+    )
+    art = models.CharField(max_length=10, choices=Art.choices)
+    satz = models.DecimalField(max_digits=SATZ_STELLEN, decimal_places=SATZ_NACHKOMMA)
+    pauschale = models.DecimalField(
+        max_digits=GELD_STELLEN, decimal_places=GELD_NACHKOMMA, default=Decimal("0.00")
+    )
+    gueltig_ab = models.DateField()
+
+    class Meta:
+        ordering = ("kanal", "art", "gueltig_ab")
+        verbose_name_plural = "Gebührenregeln"
+        constraints = (
+            models.UniqueConstraint(
+                fields=["kanal", "art", "gueltig_ab"],
+                name="gebuehrenregel_gueltig_ab_je_kanal_art",
+            ),
+        )
+
+    def __str__(self):
+        return f"{self.kanal} {self.art} ab {self.gueltig_ab}"

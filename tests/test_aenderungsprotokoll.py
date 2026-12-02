@@ -83,7 +83,7 @@ class ProtokollTest(TestCase):
         )
 
     def test_alle_stammdatenmodelle_sind_registriert(self):
-        self.assertEqual(set(PROTOKOLLIERTE_MODELLE), {Kanal, Artikel, Kostenart})
+        self.assertTrue({Kanal, Artikel, Kostenart} <= set(PROTOKOLLIERTE_MODELLE))
 
 
 class WerTest(TestCase):

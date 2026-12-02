@@ -10,9 +10,24 @@ from typing import Any
 from django.db.models import Model
 from django.db.models.signals import post_delete, post_save, pre_save
 
-from .models import Aenderung, Artikel, Kanal, Kostenart
+from .models import (
+    Aenderung,
+    Artikel,
+    Artikelgruppe,
+    Einstandspreis,
+    Gebuehrenregel,
+    Kanal,
+    Kostenart,
+)
 
-PROTOKOLLIERTE_MODELLE: tuple[type[Model], ...] = (Kanal, Artikel, Kostenart)
+PROTOKOLLIERTE_MODELLE: tuple[type[Model], ...] = (
+    Kanal,
+    Artikel,
+    Artikelgruppe,
+    Einstandspreis,
+    Gebuehrenregel,
+    Kostenart,
+)
 
 _nutzer: ContextVar[Any] = ContextVar("aenderung_nutzer", default=None)
 
