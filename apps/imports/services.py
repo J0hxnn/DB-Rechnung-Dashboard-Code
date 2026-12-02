@@ -44,7 +44,7 @@ HINZUFUEGEN, ERSETZEN = "hinzufuegen", "ersetzen"
 
 
 def art_des_imports(imp):
-    """Importart aus Import.zuordnung: "daten" (Bestellungen/Kosten) oder "ads" (T-110)."""
+    """Importart aus Import.zuordnung: "daten" (Bestellungen/Kosten) oder "ads" (T-110) oder "artikelstamm" (T-132)."""
     return (imp.zuordnung or {}).get("art", "daten")
 
 
@@ -53,6 +53,13 @@ def _ads():
     from apps.ads import importieren
 
     return importieren
+
+
+def _artikelstamm():
+    """Artikelstamm-Import (T-132); lokal importiert (Kreis services <-> artikelstamm)."""
+    from . import artikelstamm
+
+    return artikelstamm
 
 
 def _pruefe_offen(periode):
@@ -302,6 +309,10 @@ def starte_import(
     pfad = speichere_upload(datei, geprueft.art)
     tabelle = lese_tabelle(pfad, geprueft.art)
     kopf = [str(k).strip() for k in tabelle[0]] if tabelle else []
+    if _artikelstamm().erkenne_artikelstamm(kopf):  # T-132: EK, eigene Importart
+        return _artikelstamm().starte(
+            pfad, tabelle, hash_, dateiname, periode, kanal, nutzer, quelle
+        )
     zuordnung, vorlage, vorlagen_basis = _ermittle_zuordnung(kopf, zuordnung, vorlagen)
     imp = Import.objects.create(
         periode=periode,
@@ -332,6 +343,8 @@ def neu_pruefen(imp, zuordnung=None, standard_basis=None):
         raise ImportFehler("Nur eine Vorschau kann neu geprüft werden.")
     if art_des_imports(imp) == "ads":
         return _ads().neu_pruefen_ads(imp)
+    if art_des_imports(imp) == "artikelstamm":
+        return _artikelstamm().neu_pruefen_artikelstamm(imp)
     art = "xlsx" if imp.datei_pfad.endswith(".xlsx") else "csv"
     tabelle = lese_tabelle(imp.datei_pfad, art)
     kopf = [str(k).strip() for k in tabelle[0]] if tabelle else []
@@ -393,6 +406,8 @@ def uebernehme(imp, modus=None):
         )
     if art_des_imports(imp) == "ads":
         return _ads().uebernehme_ads(imp, modus)
+    if art_des_imports(imp) == "artikelstamm":
+        return _artikelstamm().uebernehme_artikelstamm(imp, modus)
     bisherige = list(bisherige_importe(imp))
     if bisherige and modus not in (HINZUFUEGEN, ERSETZEN):
         raise ImportFehler(
@@ -491,6 +506,8 @@ def konflikte(imp):
         "doppelte_datei": doppelte_datei(imp),
         "bisherige": _ads().kollidierende_importe(imp)
         if ads
+        else []
+        if art_des_imports(imp) == "artikelstamm"
         else list(bisherige_importe(imp)),
         "abgeschlossene_monate": _ads().abgeschlossene_monate_der_vorschau(imp)
         if ads
@@ -500,6 +517,8 @@ def konflikte(imp):
 
 def _entferne_import(imp):
     """Löscht genau die Datensätze dieses Imports und markiert ihn als zurückgenommen."""
+    if art_des_imports(imp) == "artikelstamm":
+        return _artikelstamm().entferne_artikelstamm(imp)
     anzahl = imp.zeilen.count() + imp.ads_kosten.count()
     imp.zeilen.all().delete()
     imp.ads_kosten.all().delete()
@@ -584,6 +603,8 @@ def stimme_ab(imp):
     """
     if art_des_imports(imp) == "ads":
         return _ads().stimme_ab_ads(imp)
+    if art_des_imports(imp) == "artikelstamm":
+        return _artikelstamm().stimme_ab_artikelstamm(imp)
     abweichungen = []
     erg = _lese_neu(imp)
     aus_datei = kontrollsummen_aus_werten(

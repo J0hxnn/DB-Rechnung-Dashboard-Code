@@ -25,6 +25,13 @@ ANZEIGE = {
         ("Artikel", "artikel", False),
         ("Betrag", "betrag", True),
     ),
+    "artikelstamm": (
+        ("Artikelnummer", "artikel", False),
+        ("Stil-Nummer", "nummer", False),
+        ("Bezeichnung", "bezeichnung", False),
+        ("Gruppe", "gruppe", False),
+        ("EK", "ek", True),
+    ),
     "ads": (
         ("Datum", "datum", False),
         ("Plattform", "plattform", False),
@@ -59,7 +66,9 @@ def hochladen(request):
 def _betrag(zeile):
     werte = zeile.rohwerte.get("werte", {})
     try:
-        return Decimal(werte.get("betrag") or werte.get("kosten") or "")
+        return Decimal(
+            werte.get("betrag") or werte.get("kosten") or werte.get("ek") or ""
+        )
     except InvalidOperation:
         return Decimal(0)
 

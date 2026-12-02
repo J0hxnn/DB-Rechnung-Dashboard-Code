@@ -25,6 +25,7 @@ from .models import (
     Gebuehrenregel,
     Kanal,
     Kostenart,
+    StilEinstandspreis,
     Stufe,
 )
 
@@ -33,6 +34,7 @@ PROTOKOLLIERTE_MODELLE: tuple[type[Model], ...] = (
     Artikel,
     Artikelgruppe,
     Einstandspreis,
+    StilEinstandspreis,
     Gebuehrenregel,
     Kostenart,
     Stufe,
