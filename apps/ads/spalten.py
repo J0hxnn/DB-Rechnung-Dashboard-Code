@@ -8,6 +8,7 @@ ADS_FELDER = (
     "konto",
     "kampagne",
     "item_id",
+    "sku",
     "klicks",
     "impressionen",
     "conversion_wert",
@@ -24,6 +25,8 @@ ADS_SYNONYME = {
         "berichtsdatum",
         "kostendatum",
         "reportdate",
+        "monat",
+        "month",
     ),
     "plattform": (
         "plattform",
@@ -52,7 +55,9 @@ ADS_SYNONYME = {
         "offerid",
         "angebotsid",
         "asin",
+        "plattformid",
     ),
+    "sku": ("sku", "artikelnummer", "artikelnr", "artikelnummersku"),
     "klicks": ("klicks", "clicks"),
     "impressionen": ("impressionen", "impressions", "impr", "einblendungen"),
     "conversion_wert": (
@@ -71,6 +76,8 @@ ADS_SYNONYME = {
         "ausgaben",
         "werbekosten",
         "amountspent",
+        "kostennetto",
+        "nettokosten",
     ),
 }
 
