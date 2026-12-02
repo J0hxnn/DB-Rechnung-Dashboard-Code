@@ -26,6 +26,7 @@ class DbZeile:
     erloese: Decimal
     variable_kosten: Decimal
     db: Decimal
+    ref: int | None = None  # ID von Kanal/Artikel, für den Drill-down (T-071)
 
     @property
     def negativ(self) -> bool:
@@ -43,14 +44,18 @@ def _zeilen(periode: Periode):
 
 
 def _db_je(periode: Periode, schluessel) -> list[DbZeile]:
-    """Gruppiert nach `schluessel(zeile)`; sortiert nach DB absteigend (Gleichstand: Name)."""
+    """Gruppiert nach `schluessel(zeile)` = (ID, Name) oder None; sortiert nach DB absteigend
+    (Gleichstand: Name)."""
     pruefe_periode(periode)
     erloese: dict[str, Decimal] = {}
     kosten: dict[str, Decimal] = {}
+    refs: dict[str, int] = {}
     for z in _zeilen(periode):
-        name = schluessel(z)
-        if name is None:
+        schl = schluessel(z)
+        if schl is None:
             continue
+        ref, name = schl
+        refs[name] = ref
         erloese.setdefault(name, NULL)
         kosten.setdefault(name, NULL)
         if z.kostenart is None:
@@ -59,7 +64,11 @@ def _db_je(periode: Periode, schluessel) -> list[DbZeile]:
             kosten[name] += _netto(z)
     zeilen = [
         DbZeile(
-            n, runde(erloese[n]), runde(kosten[n]), runde(db(erloese[n], kosten[n]))
+            n,
+            runde(erloese[n]),
+            runde(kosten[n]),
+            runde(db(erloese[n], kosten[n])),
+            refs[n],
         )
         for n in erloese
     ]
@@ -67,7 +76,7 @@ def _db_je(periode: Periode, schluessel) -> list[DbZeile]:
 
 
 def db_je_kanal(periode: Periode) -> list[DbZeile]:
-    return _db_je(periode, lambda z: z.kanal.name)
+    return _db_je(periode, lambda z: (z.kanal_id, z.kanal.name))
 
 
 def db_je_artikel(periode: Periode) -> list[DbZeile]:
@@ -75,7 +84,7 @@ def db_je_artikel(periode: Periode) -> list[DbZeile]:
     return _db_je(
         periode,
         lambda z: (
-            f"{z.artikel.artikelnummer} · {z.artikel.bezeichnung}"
+            (z.artikel_id, f"{z.artikel.artikelnummer} · {z.artikel.bezeichnung}")
             if z.artikel
             else None
         ),

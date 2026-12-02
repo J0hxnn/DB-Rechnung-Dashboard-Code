@@ -24,10 +24,10 @@
 </div></section>
 {% if kanaele is not None and periode and not blockiert %}
 <section class="band" id="kanaele"><div class="spalte"><div class="panel">
-  {% include "reports/_rangliste.html" with zeilen=kanaele titel="Kanäle" spalte="Kanal" %}
+  {% include "reports/_rangliste.html" with zeilen=kanaele titel="Kanäle" spalte="Kanal" param="kanal" %}
 </div></div></section>
 <section class="band" id="artikel"><div class="spalte"><div class="panel">
-  {% include "reports/_rangliste.html" with zeilen=artikel titel="Artikel" spalte="Artikel" %}
+  {% include "reports/_rangliste.html" with zeilen=artikel titel="Artikel" spalte="Artikel" param="artikel" %}
 </div></div></section>
 {% endif %}
 {% endblock %}
