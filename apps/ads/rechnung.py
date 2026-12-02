@@ -8,7 +8,15 @@ zugeordnet, in dieser Reihenfolge:
    Verteilung auf die Produkte rechnet calc/ads_verteilung.py.
 3. **firma**: Die Kampagne ist in dieser Periode bewusst auf Firmenebene gebucht
    (FirmenebenenBuchung).
-4. **nicht_zugeordnet**: nichts davon. Das blockiert den Monatsabschluss (apps/ads/abstimmung.py).
+4. **geschluesselt ohne Mapping** (T-130, Rückfall): nichts davon, aber die Plattform ist ein
+   bekannter Kanal (calc/kanaele.py: Otto, About You ...). Die Kosten bleiben im Kanal des
+   Imports (dem beim Upload gewählten Kanal) und werden dort nach dem Verteilschlüssel dieses Kanals
+   (Standard Nettoumsatz der Produkte im Monat) verteilt, gekennzeichnet als „ohne Mapping“. So
+   bekommt About You nie Avocado- oder Otto-Umsätze und umgekehrt. Weicht der Kanal der Plattform
+   (z. B. „AY“) vom Upload-Kanal ab, steht das als Hinweis an der Einordnung.
+5. **nicht_zugeordnet**: nichts davon und die Plattform ist unbekannt (z. B. Google). Das blockiert
+   den Monatsabschluss (apps/ads/abstimmung.py). Die ausdrückliche Firmenebenenbuchung (3.) hat
+   Vorrang vor dem Rückfall.
 
 `einordne_saetze` liefert diese Einordnung. Daraus bauen beide Verbraucher ihre Sicht, damit die
 Regel nirgends doppelt steht: die Abstimmung am Abschluss (`abstimmung.buchungen_der_periode`) und
@@ -26,6 +34,7 @@ from decimal import Decimal
 
 from apps.imports.models import Artikel, Import, Periode
 from calc.ads_verteilung import Ausgabe, Topf
+from calc.kanaele import gleicher_kanal, kuerzel_fuer
 
 from .models import (
     AdsKostensatz,
@@ -42,6 +51,8 @@ class Einordnung:
     ziel: str  # Anzeigetext: Artikelnummer, Name des Topfs, "Firmenebene" oder "plattform/kampagne"
     artikel_id: int | None = None  # nur bei direkt
     topf: Topf | None = None  # nur bei geschluesselt
+    ohne_mapping: bool = False  # Rückfall: Kanal des Imports, keine Zuordnung vorhanden
+    hinweis: str = ""  # z. B. Plattform und Upload-Kanal passen nicht zusammen
 
 
 @dataclass(frozen=True)
@@ -62,6 +73,8 @@ class AdsDaten:
     plattform: dict[str, PlattformInfo] = field(
         default_factory=dict
     )  # je Artikel, nur Info
+    ohne_mapping: Decimal = Decimal(0)  # Summe der Kosten im Rückfall (ohne Mapping)
+    hinweise: tuple[str, ...] = ()  # z. B. Kanalabweichungen, einmal je Fall
 
 
 def _zuordnungen() -> dict[tuple[str, str, str], list[Kampagnenzuordnung]]:
@@ -86,11 +99,15 @@ def _gueltig(liste: list[Kampagnenzuordnung], datum: date) -> Kampagnenzuordnung
 
 def einordne_saetze(periode: Periode) -> list[Einordnung]:
     """Ordnet jeden Kostensatz der Periode einer Art zu (Reihenfolge nach Kostendatum)."""
-    saetze = AdsKostensatz.objects.filter(
-        datum__gte=periode.beginn,
-        datum__lte=periode.ende,
-        import_lauf__status=Import.Status.UEBERNOMMEN,
-    ).order_by("datum", "id")
+    saetze = (
+        AdsKostensatz.objects.filter(
+            datum__gte=periode.beginn,
+            datum__lte=periode.ende,
+            import_lauf__status=Import.Status.UEBERNOMMEN,
+        )
+        .order_by("datum", "id")
+        .select_related("import_lauf__kanal")
+    )
     items = {
         (i.plattform, i.item_id): i.artikel
         for i in ItemZuordnung.objects.select_related("artikel")
@@ -118,9 +135,27 @@ def einordne_saetze(periode: Periode) -> list[Einordnung]:
                 )
         elif (s.plattform, s.konto, s.kampagne) in firma:
             ergebnis.append(Einordnung(s, "firma", "Firmenebene"))
-        else:
+        elif kuerzel_fuer(s.plattform) is None:
             ergebnis.append(
                 Einordnung(s, "nicht_zugeordnet", f"{s.plattform}/{s.kampagne}")
+            )
+        else:
+            kanal = s.import_lauf.kanal
+            hinweis = ""
+            if not gleicher_kanal(s.plattform, kanal.name):
+                hinweis = (
+                    f"Plattform {s.plattform}, aber im Kanal {kanal.name} hochgeladen: "
+                    f"die Kosten bleiben im Kanal {kanal.name}"
+                )
+            ergebnis.append(
+                Einordnung(
+                    s,
+                    "geschluesselt",
+                    f"{kanal.name} (ohne Mapping)",
+                    topf=Topf("kanal", kanal.name),
+                    ohne_mapping=True,
+                    hinweis=hinweis,
+                )
             )
     return ergebnis
 
@@ -164,4 +199,15 @@ def ausgaben_der_periode(periode: Periode) -> AdsDaten:
         )
         for a in set(umsatz) | set(roas_summe)
     }
-    return AdsDaten(ausgaben, conversion, bool(einordnungen), plattform)
+    ohne_mapping = sum(
+        (e.satz.kosten_netto for e in einordnungen if e.ohne_mapping), Decimal(0)
+    )
+    hinweise = tuple(dict.fromkeys(e.hinweis for e in einordnungen if e.hinweis))
+    return AdsDaten(
+        ausgaben,
+        conversion,
+        bool(einordnungen),
+        plattform,
+        ohne_mapping,
+        hinweise,
+    )
