@@ -10,3 +10,6 @@ dependencies = [
 dev = [
     "ruff>=0.17.6",
 ]
+
+[tool.ruff]
+extend-exclude = ["*/migrations/*"]
