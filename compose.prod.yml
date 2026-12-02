@@ -1,7 +1,5 @@
-# Produktion hinter dem vorhandenen Caddy auf dem VPS (Entscheidung Orchestrator/Task Manager).
-# Kein eigener Caddy, KEINE veröffentlichten Ports. `web` hängt zusätzlich im externen
-# Docker-Netz "plattform" (einmalig: docker network create plattform), an das der Caddy
-# angehängt wird; Site-Block: reverse_proxy db-rechnung-web:8000. `db` ist nur im internen Netz.
+# Produktion auf dem eigenen Server mit eigenem Caddy (HTTPS automatisch, Domain per ENV).
+# Nur caddy veröffentlicht Ports (80, 443); db und web sind nur im internen Netz erreichbar.
 # Geheimnisse stehen in .env (nicht im Repo), Vorlage: .env.prod.example
 services:
   db:
@@ -28,13 +26,8 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-db_rechnung}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-db_rechnung}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY fehlt}
-      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:?DJANGO_ALLOWED_HOSTS fehlt}
-      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}
-    networks:
-      default: {}
-      plattform:
-        aliases:
-          - db-rechnung-web
+      DJANGO_ALLOWED_HOSTS: ${DOMAIN:?DOMAIN fehlt}
+      DJANGO_CSRF_TRUSTED_ORIGINS: https://${DOMAIN}
     healthcheck:
       test:
         - CMD
@@ -52,8 +45,23 @@ services:
       timeout: 5s
       retries: 6
       start_period: 15s
-networks:
-  plattform:
-    external: true
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN fehlt}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
 volumes:
   db-data:
+  caddy-data:
+  caddy-config:

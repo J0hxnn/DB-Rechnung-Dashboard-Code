@@ -45,9 +45,9 @@ echo "== 3/5 migrate"
 dc up -d --wait db
 dc run --rm --no-deps web python manage.py migrate --noinput
 
-# 4. Start
+# 4. Start (web, danach caddy)
 echo "== 4/5 Start (wartet auf Healthcheck)"
-dc up -d --wait web
+dc up -d --wait
 
 # 5. Healthcheck im Container (kein Port auf dem Host): alles unter 500 gilt als lebendig
 echo "== 5/5 Healthcheck"

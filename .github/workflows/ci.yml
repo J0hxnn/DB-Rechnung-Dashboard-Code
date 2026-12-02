@@ -77,39 +77,39 @@ jobs:
     env:
       POSTGRES_PASSWORD: ci-only-pw
       DJANGO_SECRET_KEY: ci-only-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJKLMNOPQRSTUVWXYZ
-      DJANGO_ALLOWED_HOSTS: dashboard.example.invalid
+      DOMAIN: localhost
     steps:
       - uses: actions/checkout@v4
       - name: Prod-Compose bauen und starten, wartet auf Healthchecks
         run: |
-          docker network create plattform
           docker compose -f compose.prod.yml build
           docker compose -f compose.prod.yml up -d --wait --wait-timeout 180
       - name: migrate im Container
         run: docker compose -f compose.prod.yml exec -T web python manage.py migrate --noinput
-      - name: Kein Dienst veröffentlicht einen Port, web hängt im Netz plattform
+      - name: Nur Caddy veröffentlicht Ports (80, 443), Neustart-Regel, Healthchecks
         run: |
           docker compose -f compose.prod.yml config --format json > cfg.json
           python3 - <<'PY'
           import json
           c = json.load(open("cfg.json"))["services"]
-          assert set(c) == {"db", "web"}, set(c)
-          assert not any(s.get("ports") for s in c.values()), "es darf kein Port veröffentlicht werden"
-          assert "plattform" in c["web"]["networks"] and "plattform" not in (c["db"].get("networks") or {})
+          assert set(c) == {"db", "web", "caddy"}, set(c)
+          assert not c["db"].get("ports") and not c["web"].get("ports"), "db/web dürfen keine Ports veröffentlichen"
+          pub = {(p["published"], p.get("protocol", "tcp")) for p in c["caddy"]["ports"]}
+          assert {("80", "tcp"), ("443", "tcp")} <= pub, pub
           assert all(s["restart"] == "unless-stopped" for s in c.values())
           assert "healthcheck" in c["db"] and c["web"]["depends_on"]["db"]["condition"] == "service_healthy"
-          print("ok")
+          assert c["caddy"]["depends_on"]["web"]["condition"] == "service_healthy"
+          assert any(v.endswith(":/data") for v in (f'{x["source"]}:{x["target"]}' for x in c["caddy"]["volumes"])), "/data muss auf einem Volume liegen"
+          print("ok", sorted(pub))
           PY
-      - name: Erreichbar über das Netz plattform (wie der Caddy es täte)
+      - name: HTTPS über Caddy (Domain aus ENV), HTTP leitet um
         run: |
-          docker run --rm --network plattform -e H=dashboard.example.invalid python:3.14-slim-bookworm python -c '
-          import os, urllib.request as u, urllib.error as e
-          r = u.Request("http://db-rechnung-web:8000/", headers={"Host": os.environ["H"], "X-Forwarded-Proto": "https"})
-          try:
-              print(u.urlopen(r).status)
-          except e.HTTPError as x:
-              print(x.code); assert x.code < 500
-          '
+          code=$(curl --silent --insecure --retry 10 --retry-delay 2 --retry-connrefused -o /dev/null -w "%{http_code}" https://localhost/)
+          echo "HTTPS $code"
+          test "$code" -ge 200 && test "$code" -lt 500
+          redirect=$(curl --silent -o /dev/null -w "%{http_code}" http://localhost/)
+          echo "HTTP $redirect"
+          test "$redirect" = "308"
       - name: Deploy- und Rollback-Probe
         run: scripts/rollback_probe.sh 2>&1 | tee rollback-probe.log
       - uses: actions/upload-artifact@v4
