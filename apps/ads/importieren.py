@@ -22,7 +22,7 @@ from apps.imports.services import ImportFehler
 from apps.imports.uploads import pruefe_upload, speichere_upload
 
 from .itemzuordnung import OffenesItem, zuordnungen_dict
-from .models import AdsKostensatz, ItemZuordnung
+from .models import AdsKostensatz, ItemSkus, ItemZuordnung
 from .periodenregel import dateiwarnungen
 from .periodisierung import (
     abgeschlossene_monate,
@@ -86,7 +86,7 @@ def _vorbereiten(tabelle, vorlage, monat):
 
 def _warnungen(dateiname, monat, info):
     """Warnungen für die ganze Datei: Dateiname vs. Kalendermonat, von der Vorlage ignorierte Zeilen."""
-    texte = dateiwarnungen(dateiname, monat)
+    texte = dateiwarnungen(dateiname, monat) + list(info.get("warnungen", []))
     if info.get("zeilen_leer"):
         texte.append(f"{info['zeilen_leer']} Leerzeilen ignoriert.")
     if info.get("zeilen_ohne_kosten"):
@@ -257,6 +257,18 @@ def _lege_zuordnungen_an(imp):
             )
 
 
+def _speichere_sku_listen(imp):
+    """SKU-Listen je Marktplatz-Artikelnummer (Otto, T-125) in ItemSkus; die letzte Nennung gilt."""
+    for _, w in _zeilen_werte(imp):
+        liste = [s.strip() for s in w.get("sku_liste", "").split(",") if s.strip()]
+        if liste and w.get("item_id"):
+            ItemSkus.objects.update_or_create(
+                plattform=w["plattform"],
+                marktplatz_id=w["item_id"],
+                defaults={"skus": sorted(set(liste))},
+            )
+
+
 def uebernehme_ads(imp, modus=None):
     """Stufe 2 für Ads: alles oder nichts (läuft in der Transaktion von services.uebernehme)."""
     pruefe_tage_offen(dt.date.fromisoformat(w["datum"]) for _, w in _zeilen_werte(imp))
@@ -285,6 +297,12 @@ def uebernehme_ads(imp, modus=None):
             conversion_wert=Decimal(w["conversion_wert"])
             if w.get("conversion_wert")
             else None,
+            plattform_umsatz=Decimal(w["plattform_umsatz"])
+            if w.get("plattform_umsatz")
+            else None,
+            plattform_roas=Decimal(w["plattform_roas"])
+            if w.get("plattform_roas")
+            else None,
             kosten_netto=Decimal(w["kosten"]),
             import_lauf=imp,
             zeile_nr=nr,
@@ -292,6 +310,7 @@ def uebernehme_ads(imp, modus=None):
         for nr, w in _zeilen_werte(imp)
     ]
     AdsKostensatz.objects.bulk_create(neu)
+    _speichere_sku_listen(imp)
     imp.status = Import.Status.UEBERNOMMEN
     imp.uebernommen_am = timezone.now()
     imp.save(update_fields=["status", "uebernommen_am"])
