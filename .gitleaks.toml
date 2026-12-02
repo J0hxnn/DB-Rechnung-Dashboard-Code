@@ -1,0 +1,12 @@
+[extend]
+useDefault = true
+
+# Testdateien dürfen Dummy-Zugangsdaten enthalten (z. B. login(username="anna", password="...")).
+# Echte Secrets sind dort trotzdem verboten, siehe AGENTS.md.
+[[allowlists]]
+description = "Dummy-Zugangsdaten in Tests"
+paths = [
+  '''(^|/)test_[^/]*\.py$''',
+  '''(^|/)tests\.py$''',
+  '''(^|/)tests/''',
+]
