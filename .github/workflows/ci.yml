@@ -41,6 +41,10 @@ jobs:
         run: uv run python manage.py check --deploy --fail-level WARNING
       - run: scripts/check_calc_no_django.sh
       - run: scripts/check_no_data_files.sh
+      - name: pip-audit (bekannte Sicherheitslücken in Abhängigkeiten)
+        run: |
+          uv export --locked --no-hashes --no-emit-project --format requirements-txt > /tmp/requirements-audit.txt
+          uvx pip-audit -r /tmp/requirements-audit.txt --no-deps --disable-pip
   secrets:
     runs-on: ubuntu-latest
     steps:
