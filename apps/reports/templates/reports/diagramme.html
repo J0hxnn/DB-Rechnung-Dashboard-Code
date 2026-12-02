@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load static zahlen %}
+{% block titel %}Diagramme · Controlling{% endblock %}
+{% block leiste %}
+<nav class="leiste" aria-label="Abschnitte"><div class="spalte leiste-rollen">
+  <a href="#verlauf">Verlauf 12 Monate</a><a href="#kanaele">DB je Kanal</a>
+</div></nav>
+{% endblock %}
+{% block inhalt %}
+<section class="band" id="kopf"><div class="spalte">
+  <div class="kopf-block">
+    <span class="marke">Auswertung</span>
+    <h1>Diagramme</h1>
+    <form class="periode" method="get">
+      <label for="periode">Periode</label>
+      <select name="periode" id="periode">
+        {% for p in perioden %}<option value="{{ p }}"{% if p == periode %} selected{% endif %}>{{ p }}</option>{% endfor %}
+      </select>
+      <button class="knopf" type="submit">Anzeigen</button>
+    </form>
+  </div>
+  {% if not periode %}<p class="leer">Noch keine Periode mit Daten.</p>{% endif %}
+  {% if blockiert %}<p class="blockiert">{{ blockiert }}</p>{% endif %}
+</div></section>
+{% if verlauf_json %}
+<section class="band" id="verlauf"><div class="spalte"><div class="panel">
+  <h2>Verlauf der Kernkennzahlen, 12 Monate</h2>
+  <div class="diagramm"><canvas data-diagramm="{{ verlauf_json }}" role="img" aria-label="Verlauf von Betriebsergebnis, Deckungsbeitrag und Nettoumsatz über 12 Monate"></canvas></div>
+  <details class="werte"><summary>Werte als Tabelle</summary>
+    <div class="huelle"><table>
+      <thead><tr><th scope="col">Monat</th>{% for name in verlauf_kopf %}<th scope="col">{{ name }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for monat, werte in verlauf_zeilen %}<tr><td>{{ monat }}</td>{% for w in werte %}<td>{% zeige w "geld" %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table></div>
+  </details>
+</div></div></section>
+<section class="band" id="kanaele"><div class="spalte"><div class="panel">
+  <h2>Deckungsbeitrag je Kanal, {{ periode }}</h2>
+  <div class="diagramm"><canvas data-diagramm="{{ kanaele_json }}" role="img" aria-label="Deckungsbeitrag je Kanal"></canvas></div>
+  <details class="werte"><summary>Werte als Tabelle</summary>
+    <div class="huelle"><table>
+      <thead><tr><th scope="col">Kanal</th><th scope="col">Deckungsbeitrag</th></tr></thead>
+      <tbody>{% for name, w in kanal_zeilen %}<tr><td>{{ name }}</td><td>{% zeige w "geld" %}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </details>
+</div></div></section>
+{% endif %}
+{% endblock %}
+{% block skripte %}
+<script src="{% static 'vendor/chartjs/chart.umd.min.js' %}"></script>
+<script src="{% static 'diagramme.js' %}"></script>
+{% endblock %}

@@ -1,0 +1,245 @@
+"""Ads-Import über die bestehende Import-Strecke (T-110).
+
+Gleiche Stufen wie bei den Bestellimporten (apps/imports/services.py): Upload prüfen, Vorschau
+mit Staging-Zeilen, Prüfung je Zeile, Vorlage/Zuordnung, Protokoll, Dubletten (Datei-Hash und
+fachlicher Schlüssel), Übernahme alles oder nichts, Rücknahme. Unterschied: Die Zeilen werden
+als AdsKostensatz gespeichert, die Importart steht in Import.zuordnung["art"] = "ads".
+Kostendatum und Monat (T-116): Import.periode ist nur der Anker (Monat des letzten Tages der
+Datei); zählen tun die Kosten im Monat ihres Datums.
+"""
+
+import calendar
+import datetime as dt
+from decimal import Decimal
+
+from django.db import transaction
+from django.utils import timezone
+
+from apps.imports import services
+from apps.imports.models import Import, Periode
+from apps.imports.services import ImportFehler
+from apps.imports.uploads import pruefe_upload, speichere_upload
+
+from .itemzuordnung import OffenesItem, zuordnungen_dict
+from .models import AdsKostensatz
+from .pruefung import kontrollsummen_ads, pruefe_ads_tabelle
+from .spalten import schlage_ads_zuordnung_vor
+
+NULL = Decimal(0)
+SUMMEN = ("summe_kosten", "summe_kosten_datei", "summe_klicks", "summe_impressionen")
+
+
+def periode_fuer(tag: dt.date) -> Periode:
+    letzter = calendar.monthrange(tag.year, tag.month)[1]
+    periode, _ = Periode.objects.get_or_create(
+        jahr=tag.year,
+        monat=tag.month,
+        defaults={
+            "beginn": dt.date(tag.year, tag.month, 1),
+            "ende": dt.date(tag.year, tag.month, letzter),
+        },
+    )
+    return periode
+
+
+def _gueltige_werte(erg):
+    return [
+        z["werte"]
+        for z in erg.zeilen
+        if z["status"] not in ("leer", "fehler") and "kosten" in z["werte"]
+    ]
+
+
+@services._als_importfehler
+@transaction.atomic
+def starte_ads_import(
+    datei,
+    dateiname,
+    kanal,
+    nutzer,
+    kosten_basis,
+    steuersatz=None,
+    zuordnung=None,
+    quelle="",
+):
+    """Stufe 1 für Ads-Berichte: speichern, prüfen, Vorschau. Keine Produktivdaten."""
+    geprueft = pruefe_upload(datei, dateiname)
+    hash_ = services.datei_hash(datei)
+    pfad = speichere_upload(datei, geprueft.art)
+    tabelle = services.lese_tabelle(pfad, geprueft.art)
+    kopf = [str(k).strip() for k in tabelle[0]] if tabelle else []
+    felder = zuordnung if zuordnung is not None else schlage_ads_zuordnung_vor(kopf)
+    erg = pruefe_ads_tabelle(
+        tabelle, felder, kosten_basis, steuersatz, zuordnungen_dict()
+    )
+    gueltig = _gueltige_werte(erg)
+    anker_tag = max((w["datum"] for w in gueltig), default=timezone.localdate())
+    imp = Import.objects.create(
+        periode=periode_fuer(anker_tag),
+        kanal=kanal,
+        quelle=quelle or dateiname,
+        nutzer=nutzer,
+        datei_name=dateiname,
+        datei_hash=hash_,
+        datei_pfad=str(pfad),
+        status=Import.Status.VORSCHAU,
+        zuordnung={
+            "art": "ads",
+            "felder": felder,
+            "basis": kosten_basis or "",
+            "steuersatz": str(steuersatz) if steuersatz is not None else "",
+        },
+    )
+    services.schreibe_vorschau(imp, tabelle, erg, kontrollsummen_ads(gueltig))
+    return imp
+
+
+def _zeilen_werte(imp):
+    """Staging-Zeilen ohne Leerzeilen als Liste von Dicts (Strings aus der JSON-Spalte)."""
+    return [
+        (z.zeile_nr, z.rohwerte["werte"])
+        for z in imp.vorschau_zeilen.all()
+        if not z.rohwerte.get("leer")
+    ]
+
+
+def _schluessel(w):
+    return (
+        dt.date.fromisoformat(w["datum"])
+        if isinstance(w["datum"], str)
+        else w["datum"],
+        w["plattform"],
+        w["konto"],
+        w["kampagne"],
+        w["item_id"],
+    )
+
+
+def _bestehende_kollisionen(imp):
+    """Vorhandene Kostensätze anderer (nicht zurückgenommener) Importe mit gleichem Schlüssel."""
+    neu = {_schluessel(w) for _, w in _zeilen_werte(imp)}
+    if not neu:
+        return []
+    tage = {k[0] for k in neu}
+    plattformen = {k[1] for k in neu}
+    kandidaten = AdsKostensatz.objects.filter(
+        datum__in=tage, plattform__in=plattformen
+    ).exclude(import_lauf=imp)
+    return [
+        satz
+        for satz in kandidaten
+        if (satz.datum, satz.plattform, satz.konto, satz.kampagne, satz.item_id) in neu
+    ]
+
+
+def kollidierende_importe(imp):
+    """Importe, die Kostensätze mit gleichem Schlüssel enthalten (für „ersetzen“)."""
+    ids = {satz.import_lauf_id for satz in _bestehende_kollisionen(imp)}
+    return list(Import.objects.filter(pk__in=ids))
+
+
+def uebernehme_ads(imp, modus=None):
+    """Stufe 2 für Ads: alles oder nichts (läuft in der Transaktion von services.uebernehme)."""
+    kollisionen = _bestehende_kollisionen(imp)
+    if kollisionen:
+        if modus != services.ERSETZEN:
+            beispiel = kollisionen[0]
+            raise ImportFehler(
+                f"{len(kollisionen)} Kostensätze gibt es schon (gleicher Tag, Plattform, Konto, "
+                f"Kampagne und Item, z. B. {beispiel.datum} {beispiel.kampagne}); "
+                "bitte „ersetzen“ wählen."
+            )
+        for alt in kollidierende_importe(imp):
+            services._entferne_import(alt)
+    neu = [
+        AdsKostensatz(
+            datum=dt.date.fromisoformat(w["datum"]),
+            plattform=w["plattform"],
+            konto=w["konto"],
+            kampagne=w["kampagne"],
+            item_id=w["item_id"],
+            klicks=int(w["klicks"]),
+            impressionen=int(w["impressionen"]),
+            conversion_wert=Decimal(w["conversion_wert"])
+            if w.get("conversion_wert")
+            else None,
+            kosten_netto=Decimal(w["kosten"]),
+            import_lauf=imp,
+            zeile_nr=nr,
+        )
+        for nr, w in _zeilen_werte(imp)
+    ]
+    AdsKostensatz.objects.bulk_create(neu)
+    imp.status = Import.Status.UEBERNOMMEN
+    imp.uebernommen_am = timezone.now()
+    imp.save(update_fields=["status", "uebernommen_am"])
+    return len(neu)
+
+
+def stimme_ab_ads(imp):
+    """Kontrollsummen abstimmen: gespeichert, neu aus der Quelldatei, aus den Kostensätzen."""
+    art = "xlsx" if imp.datei_pfad.endswith(".xlsx") else "csv"
+    tabelle = services.lese_tabelle(imp.datei_pfad, art)
+    z = imp.zuordnung or {}
+    steuersatz = Decimal(z["steuersatz"]) if z.get("steuersatz") else None
+    erg = pruefe_ads_tabelle(
+        tabelle, z.get("felder") or {}, z.get("basis") or None, steuersatz
+    )
+    aus_datei = kontrollsummen_ads(_gueltige_werte(erg))
+    abweichungen = []
+    for name in SUMMEN:
+        gespeichert = Decimal(str(imp.kontrollsummen.get(name, "0")))
+        if gespeichert != Decimal(str(aus_datei[name])):
+            abweichungen.append(
+                f"{name}: gespeichert {gespeichert}, Quelldatei {aus_datei[name]}"
+            )
+    if imp.status == Import.Status.UEBERNOMMEN:
+        saetze = list(imp.ads_kosten.all())
+        aus_db = {
+            "summe_kosten": sum((s.kosten_netto for s in saetze), NULL),
+            "summe_klicks": sum(s.klicks for s in saetze),
+            "summe_impressionen": sum(s.impressionen for s in saetze),
+        }
+        for name, wert in aus_db.items():
+            if Decimal(str(imp.kontrollsummen.get(name, "0"))) != Decimal(wert):
+                abweichungen.append(
+                    f"{name}: Kontrollsumme {imp.kontrollsummen.get(name)}, übernommene Daten {wert}"
+                )
+    return abweichungen
+
+
+@services._als_importfehler
+@transaction.atomic
+def neu_pruefen_ads(imp):
+    """Vorschau aus der gespeicherten Datei neu aufbauen (z. B. nach „jetzt zuordnen“)."""
+    if imp.status != Import.Status.VORSCHAU:
+        raise ImportFehler("Nur eine Vorschau kann neu geprüft werden.")
+    art = "xlsx" if imp.datei_pfad.endswith(".xlsx") else "csv"
+    tabelle = services.lese_tabelle(imp.datei_pfad, art)
+    z = imp.zuordnung or {}
+    steuersatz = Decimal(z["steuersatz"]) if z.get("steuersatz") else None
+    erg = pruefe_ads_tabelle(
+        tabelle,
+        z.get("felder") or {},
+        z.get("basis") or None,
+        steuersatz,
+        zuordnungen_dict(),
+    )
+    services.schreibe_vorschau(
+        imp, tabelle, erg, kontrollsummen_ads(_gueltige_werte(erg))
+    )
+    return erg
+
+
+def offene_items(imp) -> list[OffenesItem]:
+    """Item-IDs der Vorschau ohne Zuordnung (für „jetzt zuordnen“), nach Kosten absteigend."""
+    bekannt = set(zuordnungen_dict())
+    gruppen: dict[tuple[str, str], list] = {}
+    for _, w in _zeilen_werte(imp):
+        item, plattform = w.get("item_id", ""), w.get("plattform", "")
+        if item and plattform and (plattform, item) not in bekannt:
+            gruppen.setdefault((plattform, item), []).append(
+                Decimal(w.get("kosten") or "0")
+            )
+    offen = [OffenesItem(p, i, len(k), sum(k, NULL)) for (p, i), k in gruppen.items()]
+    return sorted(offen, key=lambda o: (-o.kosten, o.plattform, o.item_id))

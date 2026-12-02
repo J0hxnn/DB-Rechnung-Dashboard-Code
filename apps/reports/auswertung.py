@@ -16,8 +16,12 @@ from apps.imports.stufen import pruefe_periode
 from calc.formeln import db
 from calc.netto import Basis, Umsatz, nettoerloes
 from calc.rundung import runde
+from calc.stufen import db_je_stufe
 
-VARIABLE_BEZUGSOBJEKTE = (Stufe.Bezug.ARTIKEL, Stufe.Bezug.BESTELLUNG)  # Annahme [E]
+VARIABLE_BEZUGSOBJEKTE = (
+    Stufe.Bezug.ARTIKEL,
+    Stufe.Bezug.BESTELLUNG,
+)  # Annahme [E]; alle übrigen Stufen = Fixkosten
 NULL = Decimal(0)
 
 
@@ -97,3 +101,38 @@ def db_je_artikel(periode: Periode) -> list[DbZeile]:
             else None
         ),
     )
+
+
+@dataclass(frozen=True)
+class Summen:
+    """Perioden-Summen, aus denen alle Kennzahlen berechnet werden."""
+
+    erloese: Decimal
+    variable_kosten: Decimal
+    fixkosten: Decimal
+
+
+def summen(periode: Periode) -> Summen:
+    """Erlöse, variable und Fixkosten; die Stufenkaskade rechnet db_je_stufe aus calc.stufen."""
+    pruefe_periode(periode)
+    erloese = NULL
+    kosten: dict[str, Decimal] = {}
+    zuordnung: dict[str, str] = {}
+    for z in _zeilen(periode):
+        if z.kostenart is None:
+            erloese += _netto(z)
+        else:
+            name = z.kostenart.name
+            kosten[name] = kosten.get(name, NULL) + _netto(z)
+            zuordnung[name] = z.kostenart.stufe.name if z.kostenart.stufe else ""
+    stufen = list(Stufe.objects.all())  # nach Reihenfolge sortiert
+    bezug = {s.name: s.bezugsobjekt for s in stufen}
+    ergebnisse = db_je_stufe(erloese, kosten, zuordnung, [s.name for s in stufen])
+    variabel = sum(
+        (e.kosten for e in ergebnisse if bezug[e.stufe] in VARIABLE_BEZUGSOBJEKTE), NULL
+    )
+    fix = sum(
+        (e.kosten for e in ergebnisse if bezug[e.stufe] not in VARIABLE_BEZUGSOBJEKTE),
+        NULL,
+    )
+    return Summen(erloese, variabel, fix)

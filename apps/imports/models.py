@@ -9,10 +9,16 @@ Zeitstempel sind zeitzonenbewusst (USE_TZ); die Zeitzonenregel folgt in T-106.
 Stammdaten sind hier nur das Minimum; Gültigkeit und Pflegemasken folgen in T-046.
 """
 
+import re
 from decimal import Decimal
+from pathlib import Path
 
 from django.conf import settings
 from django.db import models
+
+TOKEN_MUSTER = re.compile(
+    r"[0-9a-f]{32}"
+)  # secrets.token_hex(16) aus uploads.speichere_upload
 
 GELD_STELLEN = 14
 GELD_NACHKOMMA = 2
@@ -188,6 +194,12 @@ class Import(models.Model):
     )
     uebernommen_am = models.DateTimeField(null=True, blank=True)
     zurueckgenommen_am = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def abruf_token(self) -> str:
+        """Nicht erratbare Kennung der Originaldatei (T-027): der Zufallsname aus speichere_upload."""
+        stamm = Path(self.datei_pfad).stem if self.datei_pfad else ""
+        return stamm if TOKEN_MUSTER.fullmatch(stamm) else ""
 
     class Meta:
         ordering = ("-erstellt",)
@@ -387,3 +399,40 @@ class Gebuehrenregel(models.Model):
 
     def __str__(self):
         return f"{self.kanal} {self.art} ab {self.gueltig_ab}"
+
+
+class Periodenabschluss(models.Model):
+    """Protokoll zu Abschluss und Wiederöffnen einer Periode (T-069).
+
+    Nur anhängen: die jüngste Zeile einer Periode bestimmt den Zustand. `stand` hält beim
+    Abschluss die Ergebnisse (Beträge als Strings, nie als JSON-Zahl) und Kontrollsummen,
+    damit sie auch nach späteren Änderungen reproduzierbar bleiben.
+    """
+
+    class Aktion(models.TextChoices):
+        ABGESCHLOSSEN = "abgeschlossen", "abgeschlossen"
+        WIEDERGEOEFFNET = "wiedergeoeffnet", "wiedergeöffnet"
+
+    periode = models.ForeignKey(
+        Periode, on_delete=models.PROTECT, related_name="abschluesse"
+    )
+    aktion = models.CharField(max_length=20, choices=Aktion.choices)
+    zeitpunkt = models.DateTimeField(auto_now_add=True)
+    nutzer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    nutzer_name = models.CharField(max_length=150, blank=True, default="")
+    begruendung = models.TextField(blank=True, default="")
+    stand = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ("-zeitpunkt", "-id")
+        verbose_name = "Periodenabschluss"
+        verbose_name_plural = "Periodenabschlüsse"
+
+    def __str__(self):
+        return f"{self.periode} {self.aktion}"

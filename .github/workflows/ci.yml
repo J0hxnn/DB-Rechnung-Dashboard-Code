@@ -41,6 +41,11 @@ jobs:
         run: uv run python manage.py check --deploy --fail-level WARNING
       - run: scripts/check_calc_no_django.sh
       - run: scripts/check_no_data_files.sh
+      - run: scripts/check_no_float.sh
+      - name: pip-audit (bekannte Sicherheitslücken in Abhängigkeiten)
+        run: |
+          uv export --locked --no-hashes --no-emit-project --format requirements-txt > /tmp/requirements-audit.txt
+          uvx pip-audit -r /tmp/requirements-audit.txt --no-deps --disable-pip
   secrets:
     runs-on: ubuntu-latest
     steps:
@@ -59,8 +64,80 @@ jobs:
         run: docker compose -f compose.dev.yml up -d --wait --wait-timeout 300
       - name: seed_demo im Container
         run: docker compose -f compose.dev.yml exec -T web uv run python manage.py seed_demo
-      - name: Healthcheck per curl auf die Login-Seite
-        run: curl --fail --silent --show-error --retry 10 --retry-delay 3 --retry-connrefused -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/admin/login/
+      - name: Healthcheck per curl auf /
+        run: |
+          code=$(curl --silent --show-error --retry 10 --retry-delay 3 --retry-connrefused -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/)
+          echo "HTTP $code"
+          # 200/302 (Login-Weiterleitung) oder 404 (noch keine Startseite) = App antwortet; 5xx = Fehler
+          test "$code" -ge 200 && test "$code" -lt 500
       - name: Logs bei Fehler
         if: failure()
         run: docker compose -f compose.dev.yml logs --no-color
+  compose-prod:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ci-only-pw
+      DJANGO_SECRET_KEY: ci-only-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJKLMNOPQRSTUVWXYZ
+      DOMAIN: localhost
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prod-Compose bauen und starten, wartet auf Healthchecks
+        run: |
+          docker compose -f compose.prod.yml build
+          docker compose -f compose.prod.yml up -d --wait --wait-timeout 180
+      - name: migrate im Container
+        run: docker compose -f compose.prod.yml exec -T web python manage.py migrate --noinput
+      - name: Nur Caddy veröffentlicht Ports (80, 443), Neustart-Regel, Healthchecks
+        run: |
+          docker compose -f compose.prod.yml config --format json > cfg.json
+          python3 - <<'PY'
+          import json
+          c = json.load(open("cfg.json"))["services"]
+          assert set(c) == {"db", "web", "caddy"}, set(c)
+          assert not c["db"].get("ports") and not c["web"].get("ports"), "db/web dürfen keine Ports veröffentlichen"
+          pub = {(p["published"], p.get("protocol", "tcp")) for p in c["caddy"]["ports"]}
+          assert {("80", "tcp"), ("443", "tcp")} <= pub, pub
+          assert all(s["restart"] == "unless-stopped" for s in c.values())
+          assert "healthcheck" in c["db"] and c["web"]["depends_on"]["db"]["condition"] == "service_healthy"
+          assert c["caddy"]["depends_on"]["web"]["condition"] == "service_healthy"
+          assert any(v.endswith(":/data") for v in (f'{x["source"]}:{x["target"]}' for x in c["caddy"]["volumes"])), "/data muss auf einem Volume liegen"
+          print("ok", sorted(pub))
+          PY
+      - name: HTTPS über Caddy (Domain aus ENV), HTTP leitet um
+        run: |
+          code=$(curl --silent --insecure --retry 10 --retry-delay 2 --retry-connrefused -o /dev/null -w "%{http_code}" https://localhost/)
+          echo "HTTPS $code"
+          test "$code" -ge 200 && test "$code" -lt 500
+          redirect=$(curl --silent -o /dev/null -w "%{http_code}" http://localhost/)
+          echo "HTTP $redirect"
+          test "$redirect" = "308"
+      - name: Deploy- und Rollback-Probe
+        run: scripts/rollback_probe.sh 2>&1 | tee rollback-probe.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rollback-probe-log
+          path: rollback-probe.log
+      - name: Logs bei Fehler
+        if: failure()
+        run: docker compose -f compose.prod.yml logs --no-color
+  image:
+    # Nur auf main: Image bauen und mit dem Git-SHA nach GHCR schieben (privates Paket des Repos).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [checks, compose, compose-prod, secrets]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bauen und pushen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          IMAGE="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker build -t "$IMAGE:${GITHUB_SHA}" .
+          docker push "$IMAGE:${GITHUB_SHA}"
+          echo "Image: $IMAGE:${GITHUB_SHA}"
