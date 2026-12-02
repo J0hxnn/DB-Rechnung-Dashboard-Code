@@ -133,6 +133,9 @@ class Import(models.Model):
     zeilen_warnung = models.PositiveIntegerField(default=0)
     zeilen_fehler = models.PositiveIntegerField(default=0)
     kontrollsummen = models.JSONField(default=dict, blank=True)
+    zuordnung = models.JSONField(
+        default=dict, blank=True, help_text="Gewählte Spaltenzuordnung"
+    )
     uebernommen_am = models.DateTimeField(null=True, blank=True)
     zurueckgenommen_am = models.DateTimeField(null=True, blank=True)
 

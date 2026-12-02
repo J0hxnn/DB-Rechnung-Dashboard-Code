@@ -247,3 +247,19 @@ class ImportProtokollTest(TestCase):
         self.assertEqual(Datenzeile._meta.get_field("position").default, "")
         namen = [tuple(i.fields) for i in Datenzeile._meta.indexes]
         self.assertIn(("kanal", "bestellnummer", "position"), namen)
+
+
+class ImportZuordnungTest(TestCase):
+    def test_zuordnung_ist_json_mit_default_dict(self):
+        from apps.imports.models import Import, Kanal, Periode
+
+        periode = Periode.objects.create(
+            jahr=2026, monat=11, beginn=date(2026, 11, 1), ende=date(2026, 11, 30)
+        )
+        kanal = Kanal.objects.create(name="Avocado Store")
+        imp = Import.objects.create(periode=periode, kanal=kanal, quelle="x.csv")
+        self.assertEqual(imp.zuordnung, {})
+        imp.zuordnung = {"betrag": "Gesamtpreis", "bestellnummer": "Bestell-Nr."}
+        imp.save()
+        imp.refresh_from_db()
+        self.assertEqual(imp.zuordnung["betrag"], "Gesamtpreis")
