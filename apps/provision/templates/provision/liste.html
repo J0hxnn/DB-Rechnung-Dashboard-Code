@@ -10,7 +10,7 @@
     <h1>Provisionsabrechnungen</h1>
     <p class="lead">Die Abrechnungen des Marktplatzes werden nur importiert und neben der Pauschale ausgewiesen; DB1 rechnet weiter mit der Pauschale.</p>
   </div>
-  <p class="aktionen"><a class="knopf" href="{% url 'provision:hochladen' %}">Abrechnung hochladen</a></p>
+  <p class="aktionen"><a class="knopf" href="{% url 'provision:hochladen' %}">Abrechnung hochladen</a> <a class="knopf" href="{% url 'provision:abgleich' %}">Pauschale gegen Ist</a></p>
   {% if abrechnungen %}
   <div class="panel"><div class="huelle">
     <table>

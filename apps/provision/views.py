@@ -10,10 +10,12 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from apps.imports.models import Kanal
 from calc.provision import TITEL
 from calc.rundung import runde
 
 from . import services
+from .abgleich import abgleich_fuer
 from .forms import ProvisionsImportForm
 from .models import Provisionsabrechnung, Provisionszeile
 
@@ -139,3 +141,60 @@ def verwerfen(request: HttpRequest, pk: int) -> HttpResponse:
 @require_POST
 def zuruecknehmen(request: HttpRequest, pk: int) -> HttpResponse:
     return _aktion(request, pk, services.nimm_zurueck, "Abrechnung zurückgenommen.")
+
+
+def _monat(text: str) -> tuple[int, int] | None:
+    try:
+        jahr, monat = (int(t) for t in text.split("-"))
+    except ValueError:
+        return None
+    return (jahr, monat) if 2000 <= jahr <= 2100 and 1 <= monat <= 12 else None
+
+
+@login_required
+@never_cache
+@require_GET
+def abgleich(request: HttpRequest) -> HttpResponse:
+    """Pauschale gegen Ist je Monat und Bestellung; nur lesend, DB1 bleibt bei der Pauschale."""
+    letzte = (
+        Provisionsabrechnung.objects.filter(
+            status=Provisionsabrechnung.Status.UEBERNOMMEN
+        )
+        .order_by("-zeitraum_von")
+        .first()
+    )
+    kanal = None
+    if request.GET.get("kanal", "").isdigit():
+        kanal = Kanal.objects.filter(pk=int(request.GET["kanal"])).first()
+    monat = _monat(request.GET.get("monat", ""))
+    if kanal is None and letzte is not None:
+        kanal = letzte.kanal
+    if monat is None and letzte is not None:
+        monat = (letzte.zeitraum_von.year, letzte.zeitraum_von.month)
+    ergebnis = abgleich_fuer(kanal, *monat) if kanal is not None and monat else None
+    return render(
+        request,
+        "provision/abgleich.html",
+        {
+            "kanaele": Kanal.objects.all(),
+            "kanal": kanal,
+            "monat": f"{monat[0]}-{monat[1]:02d}" if monat else "",
+            "ergebnis": ergebnis,
+            "zeilen": _abgleichzeilen(ergebnis),
+        },
+    )
+
+
+def _abgleichzeilen(ergebnis) -> list[dict]:
+    if ergebnis is None:
+        return []
+    return [
+        {
+            "bestellnummer": b.bestellnummer,
+            "status": b.status,
+            "pauschale": None if b.pauschale is None else runde(b.pauschale),
+            "ist": None if b.ist is None else runde(b.ist),
+            "differenz": None if b.differenz is None else runde(b.differenz),
+        }
+        for b in ergebnis.abgleich.bestellungen
+    ]
