@@ -17,6 +17,9 @@ from calc.netto import Basis, Umsatz, nettoerloes
 from calc.rundung import runde
 
 VARIABLE_STUFEN = ("variabel",)
+FIXKOSTEN_STUFEN = (
+    "fix",
+)  # Annahme [E]: Kostenarten dieser Stufen bilden den Fixkostenblock
 NULL = Decimal(0)
 
 
@@ -80,3 +83,25 @@ def db_je_artikel(periode: Periode) -> list[DbZeile]:
             else None
         ),
     )
+
+
+@dataclass(frozen=True)
+class Summen:
+    """Perioden-Summen, aus denen alle Kennzahlen berechnet werden."""
+
+    erloese: Decimal
+    variable_kosten: Decimal
+    fixkosten: Decimal
+
+
+def summen(periode: Periode) -> Summen:
+    pruefe_periode(periode)
+    erloese = variable = fix = NULL
+    for z in _zeilen(periode):
+        if z.kostenart is None:
+            erloese += _netto(z)
+        elif z.kostenart.stufe in VARIABLE_STUFEN:
+            variable += _netto(z)
+        elif z.kostenart.stufe in FIXKOSTEN_STUFEN:
+            fix += _netto(z)
+    return Summen(erloese, variable, fix)

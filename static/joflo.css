@@ -73,3 +73,15 @@ form.periode { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 select { font:inherit; background:var(--panel); color:var(--ink); border:1px solid var(--linie-stark);
   border-radius:var(--pill); padding:7px 14px; }
 @media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; } }
+
+/* Kennzahlenkarten (T-073) */
+.raster-3 { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+@media (max-width:860px) { .raster-3 { grid-template-columns:1fr; } }
+.kpi { transition:box-shadow .26s var(--kurve), border-color .26s var(--kurve); }
+.kpi:hover { box-shadow:inset 0 1px 0 var(--lichtkante), 0 18px 34px -14px var(--akz-schatten); border-color:var(--linie-stark); }
+.kpi.hervor { border:1px solid var(--akz); }
+:root[data-modus="hell"] .kpi.hervor { border-width:3px; }
+.zahl { font-size:clamp(1.7rem,1.2rem + 1.6vw,2.4rem); font-weight:700; letter-spacing:-.04em; font-variant-numeric:tabular-nums; margin-block:6px 14px; }
+dl { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; margin:0; font-size:.9rem; font-variant-numeric:tabular-nums; }
+dt { color:var(--mute); }
+dd { margin:0; text-align:right; color:var(--ink-2); }

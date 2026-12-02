@@ -6,6 +6,7 @@ from apps.imports.models import Periode
 from calc.stufen import StufenFehler
 
 from .auswertung import db_je_artikel, db_je_kanal
+from .kennzahlen import kennzahlen_der_periode
 
 
 def waehle_periode(request):
@@ -33,3 +34,19 @@ def ranglisten(request):
         except StufenFehler as fehler:
             kontext["blockiert"] = str(fehler)
     return render(request, "reports/ranglisten.html", kontext)
+
+
+@login_required
+@never_cache
+def startseite(request):
+    periode = waehle_periode(request)
+    kontext = {
+        "periode": periode,
+        "perioden": Periode.objects.order_by("-jahr", "-monat"),
+    }
+    if periode is not None:
+        try:
+            kontext["kennzahlen"] = kennzahlen_der_periode(periode)
+        except StufenFehler as fehler:
+            kontext["blockiert"] = str(fehler)
+    return render(request, "reports/startseite.html", kontext)
