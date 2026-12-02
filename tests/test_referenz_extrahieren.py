@@ -284,6 +284,36 @@ class ExtraktionTest(TestCase):
         )
         self.assertTrue(vergleiche_vorgaenge(ordner).ok)
 
+    def test_bis_april_2026_stehen_shopify_und_avo_ohne_rueckversand_von_selbst(self):
+        (ordner,) = self.modul.extrahiere_datei(self.xlsx, [(2026, 1)], self.ausgabe)
+        zeilen = (ordner / "parameter.csv").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(
+            [z for z in zeilen if z.startswith("ohne_rueckversand")],
+            ["ohne_rueckversand;Shopify;1", "ohne_rueckversand;AVO;1"],
+        )
+
+    def test_zusaetzlicher_kanal_wird_nicht_doppelt_geschrieben(self):
+        (ordner,) = self.modul.extrahiere_datei(
+            self.xlsx, [(2026, 1)], self.ausgabe, ohne_rueckversand=["Shopify", "AY"]
+        )
+        zeilen = (ordner / "parameter.csv").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(
+            [z for z in zeilen if z.startswith("ohne_rueckversand")],
+            [
+                "ohne_rueckversand;Shopify;1",
+                "ohne_rueckversand;AVO;1",
+                "ohne_rueckversand;AY;1",
+            ],
+        )
+
+    def test_grenze_ist_der_30_april_2026(self):
+        f = self.modul.ohne_rueckversand_fuer
+        self.assertEqual(f(2026, 4), ["Shopify", "AVO"])
+        self.assertEqual(f(2025, 12), ["Shopify", "AVO"])
+        self.assertEqual(f(2026, 5), [])
+        self.assertEqual(f(2027, 1), [])
+        self.assertEqual(f(2026, 5, ["AY"]), ["AY"])
+
     def test_ausgabe_ausserhalb_von_data_wird_abgelehnt(self):
         with self.assertRaises(ValueError):
             self.modul.extrahiere_datei(
