@@ -24,7 +24,8 @@ if not ALLOWED_HOSTS:
     raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS fehlt.")
 
 # Echte Client-IP aus X-Forwarded-For von Caddy (für Sperre T-032 und Sicherheitslog T-042).
-# TRUSTED_PROXIES: Adresse(n), von denen Caddy im Docker-Netz ankommt (kommagetrennt).
+# TRUSTED_PROXIES: Adressen oder Netze (CIDR, kommagetrennt), von denen Caddy ankommt, z. B.
+# 172.16.0.0/12 für die Docker-Netze; mehrere Proxys hintereinander sind erlaubt.
 TRUSTED_PROXIES = tuple(
     p for p in os.environ.get("TRUSTED_PROXIES", "").split(",") if p
 )
