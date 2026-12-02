@@ -100,3 +100,12 @@ def fehlerliste(request, pk):
         f'attachment; filename="fehlerliste-import-{imp.pk}.xlsx"'
     )
     return antwort
+
+
+@login_required
+@require_http_methods(["GET"])
+def protokoll(request):
+    importe = Import.objects.select_related("nutzer", "periode", "kanal").order_by(
+        "-erstellt"
+    )
+    return render(request, "imports/protokoll.html", {"importe": importe})

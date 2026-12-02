@@ -1,0 +1,40 @@
+{% extends "imports/base.html" %}
+{% block titel %}Import-Protokoll{% endblock %}
+{% block inhalt %}
+<span class="marke">Nachweis</span>
+<h1>Import-Protokoll</h1>
+<div style="display:flex;gap:12px;flex-wrap:wrap;margin:0 0 24px">
+  <a class="knopf" href="{% url 'imports:hochladen' %}">Neue Datei hochladen</a>
+</div>
+<div class="huelle">
+<table>
+  <thead><tr>
+    <th>Nr</th><th>Zeitpunkt</th><th>Nutzer</th><th>Datei</th><th>Hash</th><th>Quelle</th><th>Vorlage</th>
+    <th>Periode</th><th>Status</th><th class="r">ok</th><th class="r">Warn.</th><th class="r">Fehler</th>
+    <th class="r">Umsatz netto</th><th class="r">Kosten</th>
+  </tr></thead>
+  <tbody>
+  {% for i in importe %}
+  <tr>
+    <td class="zahlen"><a href="{% url 'imports:vorschau' i.pk %}">{{ i.pk }}</a></td>
+    <td class="zahlen">{{ i.erstellt|date:"d.m.Y H:i" }}</td>
+    <td>{{ i.nutzer.get_username|default:"–" }}</td>
+    <td>{{ i.datei_name }}</td>
+    <td class="mono" title="{{ i.datei_hash }}">{{ i.datei_hash|slice:":10" }}</td>
+    <td>{{ i.quelle }}</td>
+    <td>{{ i.vorlage|default:"–" }}</td>
+    <td class="zahlen">{{ i.periode }} · {{ i.kanal }}</td>
+    <td><span class="zustand">{{ i.get_status_display }}</span></td>
+    <td class="r zahlen">{{ i.zeilen_ok }}</td>
+    <td class="r zahlen">{{ i.zeilen_warnung }}</td>
+    <td class="r zahlen">{{ i.zeilen_fehler }}</td>
+    <td class="r zahlen">{{ i.kontrollsummen.summe_umsatz_netto }}</td>
+    <td class="r zahlen">{{ i.kontrollsummen.summe_kosten }}</td>
+  </tr>
+  {% empty %}
+  <tr><td colspan="14">Noch keine Importe.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

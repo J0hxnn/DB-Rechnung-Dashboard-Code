@@ -7,7 +7,8 @@
   <div class="panel kennzahl"><span class="marke">ok</span><b>{{ imp.zeilen_ok }}</b></div>
   <div class="panel kennzahl"><span class="marke">Warnungen</span><b>{{ imp.zeilen_warnung }}</b></div>
   <div class="panel kennzahl"><span class="marke">Fehler</span><b>{{ imp.zeilen_fehler }}</b></div>
-  <div class="panel kennzahl"><span class="marke">Summe Betrag</span><b>{{ imp.kontrollsummen.summe_betrag }}</b></div>
+  <div class="panel kennzahl"><span class="marke">Umsatz netto</span><b>{{ imp.kontrollsummen.summe_umsatz_netto }}</b></div>
+  <div class="panel kennzahl"><span class="marke">Kosten</span><b>{{ imp.kontrollsummen.summe_kosten }}</b></div>
 </div>
 <div style="display:flex;gap:12px;flex-wrap:wrap;margin:0 0 24px">
   <form method="post" action="{% url 'imports:uebernehmen' imp.pk %}">{% csrf_token %}
@@ -22,6 +23,7 @@
   </form>
   {% if imp.zeilen_fehler or imp.zeilen_warnung %}<a class="knopf" href="{% url 'imports:fehlerliste' imp.pk %}">Fehlerliste (Excel)</a>{% endif %}
   <a class="knopf" href="{% url 'imports:hochladen' %}">Andere Datei</a>
+  <a class="knopf" href="{% url 'imports:protokoll' %}">Protokoll</a>
 </div>
 {% if konflikte.doppelte_datei %}<p class="fehlertext">Hinweis: Diese Datei wurde bereits übernommen (Import {{ konflikte.doppelte_datei.pk }}). Sie wird nicht doppelt gezählt.</p>{% endif %}
 {% if imp.zeilen_fehler %}<p class="fehlertext">Die Übernahme ist gesperrt, solange Fehler vorhanden sind.</p>{% endif %}

@@ -95,6 +95,36 @@ def _meldung_dict(m):
     }
 
 
+def kontrollsummen_aus_werten(werte_liste):
+    """Kontrollsummen (als Strings) aus geprüften Zeilenwerten (Decimal).
+
+    Umsatzzeilen sind Zeilen ohne Kostenart, Kostenzeilen solche mit Kostenart
+    [E, bis die Excel die Abgrenzung bestätigt]. Die Summen lassen sich gegen die
+    Quelldatei abstimmen (`stimme_ab`).
+    """
+    summen = {
+        "summe_betrag": Decimal(0),
+        "summe_umsatz_netto": Decimal(0),
+        "summe_umsatz_brutto": Decimal(0),
+        "summe_kosten": Decimal(0),
+        "summe_menge": Decimal(0),
+    }
+    for w in werte_liste:
+        betrag = w["betrag"]
+        summen["summe_betrag"] += betrag
+        if w.get("kostenart"):
+            summen["summe_kosten"] += betrag
+        elif w.get("basis") == "brutto":
+            summen["summe_umsatz_brutto"] += betrag
+        else:
+            summen["summe_umsatz_netto"] += betrag
+        if w.get("menge") is not None:
+            summen["summe_menge"] += w["menge"]
+    ergebnis = {k: str(v) for k, v in summen.items()}
+    ergebnis["zeilen_gueltig"] = len(werte_liste)
+    return ergebnis
+
+
 def _fuelle_vorschau(imp, tabelle, zuordnung, standard_basis=None):
     """Prüft die Tabelle und ersetzt die Staging-Zeilen dieses Imports."""
     erg = pruefe_tabelle(
@@ -102,7 +132,7 @@ def _fuelle_vorschau(imp, tabelle, zuordnung, standard_basis=None):
     )
     imp.vorschau_zeilen.all().delete()
     kopf = [str(k).strip() for k in tabelle[0]] if tabelle else []
-    zeilen, summe = [], Decimal(0)
+    zeilen, gueltig = [], []
     if erg.zeilen:
         for z in erg.zeilen:
             leer = z["status"] == "leer"
@@ -111,7 +141,7 @@ def _fuelle_vorschau(imp, tabelle, zuordnung, standard_basis=None):
             zellen = {k: _als_text(v) for k, v in zip(kopf, roh, strict=False)}
             werte = {k: _als_text(v) for k, v in z["werte"].items()}
             if not leer and z["status"] != FEHLER and "betrag" in z["werte"]:
-                summe += z["werte"]["betrag"]
+                gueltig.append(z["werte"])
             meld = (
                 [
                     {
@@ -157,9 +187,8 @@ def _fuelle_vorschau(imp, tabelle, zuordnung, standard_basis=None):
     imp.zeilen_ok = sum(1 for z in zeilen if z.status == "ok")
     imp.zeilen_warnung = sum(1 for z in zeilen if z.status == "warnung")
     imp.zeilen_fehler = sum(1 for z in zeilen if z.status == "fehler")
-    imp.kontrollsummen = {
-        "summe_betrag": str(summe),
-        "zeilen_gesamt": len(zeilen),
+    imp.kontrollsummen = kontrollsummen_aus_werten(gueltig) | {
+        "zeilen_gesamt": len(zeilen)
     }
     imp.save(
         update_fields=["zeilen_ok", "zeilen_warnung", "zeilen_fehler", "kontrollsummen"]
@@ -400,3 +429,64 @@ def vorhandene_schluessel(imp, neue):
         import_lauf__in=bisherige_importe(imp), bestellnummer__in=nummern
     )
     return {_schluessel(z) for z in bestand}
+
+
+def _lese_neu(imp):
+    """Quelldatei erneut einlesen und prüfen (ohne Schreibzugriff)."""
+    art = "xlsx" if imp.datei_pfad.endswith(".xlsx") else "csv"
+    tabelle = lese_tabelle(imp.datei_pfad, art)
+    felder = (imp.zuordnung or {}).get("felder") or {}
+    basis = (imp.zuordnung or {}).get("basis") or None
+    return pruefe_tabelle(tabelle, felder, stammdatenbestand(), standard_basis=basis)
+
+
+def stimme_ab(imp):
+    """Kontrollsummen abstimmen: gespeichert, neu aus der Quelldatei, aus den Datenzeilen.
+
+    Gibt eine Liste von Abweichungen zurück (leer = alles stimmt).
+    """
+    abweichungen = []
+    erg = _lese_neu(imp)
+    aus_datei = kontrollsummen_aus_werten(
+        [
+            z["werte"]
+            for z in erg.zeilen
+            if z["status"] not in ("leer", FEHLER) and "betrag" in z["werte"]
+        ]
+    )
+    for name in (
+        "summe_betrag",
+        "summe_umsatz_netto",
+        "summe_umsatz_brutto",
+        "summe_kosten",
+        "summe_menge",
+    ):
+        gespeichert = Decimal(imp.kontrollsummen.get(name, "0"))
+        if gespeichert != Decimal(aus_datei[name]):
+            abweichungen.append(
+                f"{name}: gespeichert {gespeichert}, Quelldatei {aus_datei[name]}"
+            )
+    if imp.status == Import.Status.UEBERNOMMEN:
+        aus_db = kontrollsummen_aus_werten(
+            [
+                {
+                    "betrag": z.betrag,
+                    "kostenart": z.kostenart_id,
+                    "basis": z.basis,
+                    "menge": z.menge,
+                }
+                for z in imp.zeilen.all()
+            ]
+        )
+        for name in (
+            "summe_betrag",
+            "summe_umsatz_netto",
+            "summe_umsatz_brutto",
+            "summe_kosten",
+            "summe_menge",
+        ):
+            if Decimal(imp.kontrollsummen.get(name, "0")) != Decimal(aus_db[name]):
+                abweichungen.append(
+                    f"{name}: Kontrollsumme {imp.kontrollsummen.get(name)}, übernommene Daten {aus_db[name]}"
+                )
+    return abweichungen
