@@ -17,6 +17,9 @@
   {% if art == 'ads' %}
   <div class="panel kennzahl"><span class="marke">Kosten netto</span><b>{{ imp.kontrollsummen.summe_kosten }}</b></div>
   <div class="panel kennzahl"><span class="marke">Kosten laut Datei</span><b>{{ imp.kontrollsummen.summe_kosten_datei }}</b></div>
+  {% elif art == 'sls' %}
+  <div class="panel kennzahl"><span class="marke">Gesamt (Versand)</span><b>{{ imp.kontrollsummen.summe_gesamt }}</b></div>
+  <div class="panel kennzahl"><span class="marke">Artikel</span><b>{{ imp.kontrollsummen.summe_artikel }}</b></div>
   {% else %}
   <div class="panel kennzahl"><span class="marke">Umsatz netto</span><b>{{ imp.kontrollsummen.summe_umsatz_netto }}</b></div>
   <div class="panel kennzahl"><span class="marke">Kosten</span><b>{{ imp.kontrollsummen.summe_kosten }}</b></div>

@@ -16,6 +16,7 @@ from apps.ads.models import (
     Kampagnenzuordnung,
     Verteilschluessel,
 )
+from apps.provision.models import Provisionsabrechnung
 
 from .models import (
     Aenderung,
@@ -25,6 +26,7 @@ from .models import (
     Gebuehrenregel,
     Kanal,
     Kostenart,
+    StilEinstandspreis,
     Stufe,
 )
 
@@ -33,12 +35,14 @@ PROTOKOLLIERTE_MODELLE: tuple[type[Model], ...] = (
     Artikel,
     Artikelgruppe,
     Einstandspreis,
+    StilEinstandspreis,
     Gebuehrenregel,
     Kostenart,
     Stufe,
     ItemZuordnung,
     Kampagnenzuordnung,
     Verteilschluessel,
+    Provisionsabrechnung,
     FirmenebenenBuchung,
 )
 

@@ -99,6 +99,21 @@ class DivisionDurchNullTest(TestCase):
         self.assertIs(f.sicherheitsspanne(D("0"), be), NV)
 
 
+class DurchschnittTest(TestCase):
+    def test_db_je_beleg_und_je_artikelzeile(self):
+        self.assertEqual(f.durchschnitt(D("100"), D("8")), D("12.5"))
+        self.assertEqual(f.durchschnitt(D("-30"), 3), D("-10"))
+
+    def test_anzahl_null_ist_nv_und_nv_wird_durchgereicht(self):
+        self.assertIs(f.durchschnitt(D("100"), D("0")), NV)
+        self.assertIs(f.durchschnitt(NV, D("2")), NV)
+        self.assertIs(f.durchschnitt(D("1"), NV), NV)
+
+    def test_float_wird_abgelehnt(self):
+        with self.assertRaises(TypeError):
+            f.durchschnitt(1.5, D("2"))
+
+
 class TypTest(TestCase):
     def test_float_wird_abgelehnt(self):
         with self.assertRaises(TypeError):
